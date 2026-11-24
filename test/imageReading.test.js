@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';
-import { readImages } from '../src/services/imageReadingService.js';
+import { readImages, readImagesMobile } from '../src/services/imageReadingService.js';
 
 test('image analysis omits images with inline clip paths on the image or an ancestor', async (t) => {
   const html = `
@@ -37,4 +37,32 @@ test('image analysis omits images with inline clip paths on the image or an ance
     'https://images.dealer.com/visible.jpg',
   ]);
   assert.equal(images.some(image => 'hasClipPath' in image), false);
+});
+
+test('mobile image analysis uses the mobile user agent and mobile response HTML', async (t) => {
+  let mobileUserAgent = false;
+  const server = createServer((request, response) => {
+    mobileUserAgent = /iPhone/.test(request.headers['user-agent'] || '');
+    const image = mobileUserAgent ? 'mobile.jpg' : 'desktop.jpg';
+    response.writeHead(200, { 'content-type': 'text/html' });
+    response.end(`
+      <div class="ddc-wrapper">
+        <img src="https://images.dealer.com/${image}" alt="Vehicle" title="Vehicle">
+      </div>
+    `);
+  });
+
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve, reject) => {
+    server.close(error => error ? reject(error) : resolve());
+  }));
+
+  const { port } = server.address();
+  const { images } = await readImagesMobile(`http://127.0.0.1:${port}/`);
+
+  assert.equal(mobileUserAgent, true);
+  assert.deepEqual(images.map(image => image.src), [
+    'https://images.dealer.com/mobile.jpg',
+  ]);
+  assert.equal(images[0].status, 'Passed');
 });

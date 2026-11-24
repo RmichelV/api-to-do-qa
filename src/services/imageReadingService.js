@@ -1,4 +1,4 @@
-import { scrapePageImages } from '../utils/scrapeUtils.js';
+import { scrapePageImages, scrapePageImagesMobile } from '../utils/scrapeUtils.js';
 
 export const classifyImage = (image, pageUrl) => {
   let imageUrl = null;
@@ -31,13 +31,21 @@ export const classifyImage = (image, pageUrl) => {
   };
 };
 
+const classifyImages = (scrapedImages, url) => scrapedImages
+  .map(image => classifyImage(image, url))
+  .filter(image => !image.hasClipPath)
+  .map(({ hasClipPath, ...image }) => image);
+
 export const readImages = async (url) => {
-  console.log(`[image-reading] Fetch+clean images: ${url}`);
-  const scrapedImages = await scrapePageImages(url);
-  const images = scrapedImages
-    .map(image => classifyImage(image, url))
-    .filter(image => !image.hasClipPath)
-    .map(({ hasClipPath, ...image }) => image);
+  console.log(`[image-reading] Fetch+clean desktop images: ${url}`);
+  const images = classifyImages(await scrapePageImages(url), url);
   console.log(`[image-reading] Found ${images.length} images`);
+  return { images };
+};
+
+export const readImagesMobile = async (url) => {
+  console.log(`[image-reading] Fetch+clean mobile images: ${url}`);
+  const images = classifyImages(await scrapePageImagesMobile(url), url);
+  console.log(`[image-reading] Found ${images.length} mobile images`);
   return { images };
 };

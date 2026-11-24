@@ -118,6 +118,46 @@ test('fails only the affected checks and reports missing required links', async 
   assert.equal(result.imageResult.passed, false);
 });
 
+test('reuses anchors returned by full analysis without running a separate anchor scan', async () => {
+  const analysis = structuredClone(passingAnalysis);
+  analysis.anchorValidation = {
+    anchors: [{ text: 'Contact', href: '#contact', targetExists: true }],
+    misconfiguredAnchors: [],
+  };
+  let separateScanCalled = false;
+  const result = await runQaRow(sampleRow, {
+    analyzePage: async () => analysis,
+    analyzeAnchors: async () => {
+      separateScanCalled = true;
+      throw new Error('Should use the full analysis result');
+    },
+  });
+
+  assert.equal(separateScanCalled, false);
+  assert.equal(result.anchorResult.passed, true);
+  assert.equal(result.finalStatus, 'Passed');
+});
+
+test('fails the image check when a mobile image is invalid', async () => {
+  const analysis = structuredClone(passingAnalysis);
+  analysis.mobile.images = [{
+    status: 'Failed',
+    ddcHosted: true,
+    hasAlt: false,
+    hasTitle: false,
+    titleRequired: true,
+    src: '/mobile-image.jpg',
+  }];
+  const result = await runQaRow(sampleRow, {
+    analyzePage: async () => analysis,
+    analyzeAnchors: async () => ({ anchors: [], misconfiguredAnchors: [] }),
+  });
+
+  assert.equal(result.imageResult.passed, false);
+  assert.match(result.imageResult.failures[0], /^Mobile: \/mobile-image\.jpg/);
+  assert.equal(result.finalStatus, 'Failed');
+});
+
 test('treats a matching sr-only-only H1 as passed', async () => {
   const analysis = structuredClone(passingAnalysis);
   analysis.h1Comparison.desktop = { h1Texts: [], srOnlyText: 'Ford F-150' };
