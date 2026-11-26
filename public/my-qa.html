@@ -95,26 +95,52 @@
       </div>
     </main>
 
-    <!-- D33: the saved QA, read-only. The Shadow's review and the PDF live
-         in F6 and must not appear here yet (D10). -->
+    <!-- D33: the saved QA, read-only. F6 adds the Shadow's review below —
+         only for a CLOSED QA (D10), always rendered with textContent — and
+         the "Download PDF" button built from exactly this content. -->
     <dialog class="help-dialog" id="mq-view-dialog" aria-labelledby="mq-view-title">
       <div class="help-dialog__header">
         <h2 id="mq-view-title">QA</h2>
         <button class="help-dialog__close" type="button" id="mq-view-close" aria-label="Close">x</button>
       </div>
-      <p id="mq-view-url" class="admin-note"></p>
 
-      <section class="myqa-view__block" aria-labelledby="mq-view-note-title">
-        <h3 id="mq-view-note-title" class="admin-subtitle">Note for the QA Shadow</h3>
-        <p id="mq-view-note" class="myqa-view__note"></p>
-      </section>
+      <!-- Everything the dialog shows (and therefore everything the PDF
+           copies): the header of the dialog stays out of the report. -->
+      <div id="mq-view-body">
+        <p id="mq-view-url" class="admin-note"></p>
 
-      <section class="myqa-view__block" aria-labelledby="mq-view-summary-title">
-        <h3 id="mq-view-summary-title" class="admin-subtitle">Saved summary</h3>
-        <div id="mq-view-sections"></div>
-      </section>
+        <section class="myqa-view__block" aria-labelledby="mq-view-note-title">
+          <h3 id="mq-view-note-title" class="admin-subtitle">Note for the QA Shadow</h3>
+          <p id="mq-view-note" class="myqa-view__note"></p>
+        </section>
+
+        <section class="myqa-view__block" aria-labelledby="mq-view-summary-title">
+          <h3 id="mq-view-summary-title" class="admin-subtitle">Saved summary</h3>
+          <div id="mq-view-sections"></div>
+        </section>
+
+        <!-- F6: the review of the QA Shadow (D10) — status, comment and the
+             manual checklist with the N/A marks of D26/D27. Hidden while
+             the QA is open, so the dialog shows exactly the summary. -->
+        <section class="myqa-view__block" id="mq-view-review" aria-labelledby="mq-view-review-title" hidden>
+          <h3 id="mq-view-review-title" class="admin-subtitle">QA Shadow review</h3>
+          <p class="myqa-view__note">QA Status: <span id="mq-view-status" class="admin-badge admin-badge--closed"></span></p>
+          <p class="myqa-view__note">QA Comment:</p>
+          <p id="mq-view-comment" class="myqa-view__note"></p>
+          <h4 class="admin-subtitle">Manual checklist</h4>
+          <div id="mq-view-checklist"></div>
+        </section>
+      </div>
+
+      <!-- F6: only a closed QA can be downloaded (the button is hidden for
+           an open one) and the PDF is built from #mq-view-body. -->
+      <div class="qa-actions" id="mq-view-actions" hidden>
+        <button type="button" id="mq-view-pdf" class="ctrl-btn ctrl-btn--pdf">Download PDF</button>
+      </div>
     </dialog>
 
+    <!-- Same bundle index.html loads for its own report. -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <script src="auth-bar.js" defer></script>
     <script src="qa-view.js" defer></script>
     <script src="my-qa.js" defer></script>

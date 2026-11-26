@@ -49,6 +49,16 @@ Respuestas de la usuaria del 2026-11-10 a las dudas pendientes:
 - **D31. CSV:** el del Admin y el del Shadow tienen **las mismas columnas**; la lista la pasa la usuaria (Dudas 1).
 - **D33. El dueño ve su resumen desde "Mis QA"** (2026-11-12): con un clic en "Ver", también en QA pendientes. La revisión del Shadow sigue visible solo al cerrar (D10, F6).
 - **D34. Desactivar a un Shadow también libera sus QA** (2026-11-16, respuesta de la usuaria: "si deberian volverse pendientes"): si la Admin desactiva a un usuario `qa_shadow`, sus QA tomados y sin cerrar vuelven a pendientes igual que en D9 (misma transacción, mismo borrado). Los cerrados no se tocan.
+- **D35. Columnas de los CSV** (2026-11-26, Duda 1 resuelta; la usuaria pasó la planilla que usan hoy y confirmó la lista: "si esta bien"). Las mismas en el CSV del Admin y en el del Shadow (D31), en este orden:
+  1. **CMS Link**: la URL de la página.
+  2. **Filter Date**: la fecha en que el Engineer guardó el QA.
+  3. **Date QA Completed**: la fecha en que el Shadow lo cerró.
+  4. **ID**: el Task ID (ej. D-180244).
+  5. **Owner**: el email del Engineer dueño del task.
+  6. **QA Comment**: el comentario del cierre.
+  7. **QA Completed By**: el nombre del Shadow que lo cerró.
+  8. **QA Status**: Passed, Opportunity, Failed, Critical o el conteo de D21.
+  Se quitan de la planilla original: **Type** (siempre es "Landing Page"), **QA Link** (D2), **QA Fix Comment** y **Follow Up** (la app no guarda esos datos). Fechas en hora de Bolivia (D13).
 - **D32. Resumen legible para el Shadow** (2026-11-10, sobre F2): "TIENES QUE PONER EL RESULTADO QUE DA CADA SECCION POR LO MENOS EL RESUMEN Y EN LOS LINKS TIENE QUE MOSTRAR LOS FAILED SI NO EL SHADOW NO SABRA CUAL ES EL PROBLEMA SI GUARDAMOS INFO TAN AMBIGUA OBVIO NO TIENE QUE SER MUY EXPLICITO". Cada check guarda la misma línea de resultado que muestra su panel y el detalle de lo que falló (en links, cada link que falló con su código), cada hallazgo con su ID de bug y dispositivo.
 - **D20. Comentario: una línea por bug** con el formato `Dispositivo / Tipo / Severidad / Descripción`. Ejemplos literales de la usuaria: "M/D / Styling / Failed / Croppe Images" y "M/D / Instructions / Critical / The instructions was not followed as requested". `M/D` = mobile y desktop. Si hay más de un bug, se registra cada uno. El QA Shadow puede editar el comentario. El tipo de cada bug está en la columna **Type** de `BUGS.md` (agregada por Claude Code con criterio propio, a pedido de la usuaria): Styling, Images, Links, Anchors, H1, Inventory, SEO, Forms, Copy, Instructions.
 - **D7. Tabla de criterios (cargada en `BUGS.md`; regla del status en D21 y formato del comentario en D20):** los bugs manuales junto con los automáticos dan el estado final (Passed, Opportunity, Failed, Critical). La tabla de criterios se usa al cerrar el QA para categorizar el estado **y para generar el comentario**.
@@ -341,7 +351,7 @@ Consecuencia para F1: el resumen (D3) guarda cada hallazgo de la herramienta **c
 5. Marcar un hallazgo de la herramienta como **N/A**, con y sin explicación → sale del status, del comentario y de los conteos; un hallazgo sin `bugId` del catálogo no ofrece el botón (D26/D27).
 
 > **Parte 1 (servidor) hecha el 2026-11-21** y **parte 2 (pantalla) hecha el 2026-11-21**. Decisiones de implementación:
-> - **Rutas** (`src/routes/qaRecordRoutes.js`): `GET /` (cola + `?taskId=`), `GET /history` (`?taskId=`), `POST /:id/take`, `PATCH /:id/review` y `POST /:id/close` van detrás de `requireRole('qa_shadow')`; `POST /`, `GET /mine` y `PATCH /:id` siguen **sin guarda de rol** (D5), sin cambios. `/history` se registra antes de cualquier `/:id` (F6 agregará `GET /:id`).
+> - **Rutas** (`src/routes/qaRecordRoutes.js`): `GET /` (cola + `?taskId=`), `GET /history` (`?taskId=`), `POST /:id/take`, `PATCH /:id/review` y `POST /:id/close` van detrás de `requireRole('qa_shadow')`; `POST /`, `GET /mine` y `PATCH /:id` siguen **sin guarda de rol** (D5), sin cambios. `/history` se registra antes de cualquier `/:id` (F6 agregó `GET /:id`, después de `/mine` y `/history`).
 > - **Cola** (D5/D10/D14): `WHERE closed_at IS NULL AND owner_id <> yo AND (reviewer_id IS NULL OR reviewer_id = yo)` — el QA que tomé sigue visible para mí y sale de los demás; los cerrados salen de todos. Trae `ownerFullName` (JOIN con `users`) y el `note` del Engineer (D12). La búsqueda es `task_id = ?` exacto con el Task ID en mayúsculas (D22); mal formado → 400.
 > - **Historial** (D14): `WHERE reviewer_id = yo AND closed_at IS NOT NULL`, el más reciente primero, con la misma búsqueda.
 > - **Atómico, sin lectura previa** (como pidió la fase): `take` = `UPDATE ... WHERE id = ? AND reviewer_id IS NULL AND closed_at IS NULL AND owner_id <> ?`; `review` y `close` = `WHERE id = ? AND reviewer_id = ? AND closed_at IS NULL`. Con `affectedRows = 0` la clasificación se hace con una lectura posterior: 404 inexistente, 403 propio (D5), 409 `record_closed`, 403 ajeno, 409 `not_taken` (hay que tomarlo primero), 409 `already_taken`. Un `take` repetido del mismo Shadow es idempotente (200).
@@ -371,16 +381,27 @@ Consecuencia para F1: el resumen (D3) guarda cada hallazgo de la herramienta **c
 **Archivos:** `public/my-qa.html`, `public/my-qa.js` (detalle del QA cerrado y PDF con `html2pdf`, como `downloadPDF()` de `public/index.html`), `src/routes/qaRecordRoutes.js` (`GET /api/qa-records/:id` del owner).
 
 **Tareas:**
-- [ ] En "Mis QA", abrir un QA cerrado y ver: resumen guardado (D3), checklist manual, QA Status y QA Comment del Shadow.
-- [ ] Botón **"Descargar PDF"** visible solo en QA cerrados, generado en el navegador con los datos guardados.
-- [ ] El owner solo puede ver sus propios QA (403/404 para los de otros).
+- [x] En "Mis QA", abrir un QA cerrado y ver: resumen guardado (D3), checklist manual, QA Status y QA Comment del Shadow.
+- [x] Botón **"Descargar PDF"** visible solo en QA cerrados, generado en el navegador con los datos guardados.
+- [x] El owner solo puede ver sus propios QA (403/404 para los de otros).
 
 **Criterios de aceptación:**
 - Un QA abierto no ofrece la descarga; uno cerrado sí.
-- Mientras el QA no está cerrado, la API del owner **no devuelve** los campos de la revisión (checklist, status, comment), aunque un Shadow lo tenga tomado (D10).
+- Mientras el QA no esté cerrado, la API del owner **no devuelve** los campos de la revisión (checklist, status, comment), aunque un Shadow lo tenga tomado (D10).
 - El PDF muestra lo mismo que la pantalla: resumen, checklist, status y comment.
 
 **Prueba manual:** cerrar un QA como Shadow, entrar como el Engineer que lo guardó, abrirlo en "Mis QA", ver la corrección y descargar el PDF.
+
+> **Hecha 2026-11-26** (RED → GREEN, sin commit). Decisiones de implementación:
+> - **Ruta:** `GET /api/qa-records/:id` registrada después de `GET /mine` y `GET /history` y antes de cualquier `/:id/...`, con `requireAuth()` global delante: sin sesión → 401 `unauthenticated` y ruta desconocida → 404 `not_found`, exactamente como antes (el inventario de rutas no cambia).
+> - **Owner, no rol:** el filtro es `owner_id = ?` y el Shadow **no** recibe esta ruta ni sobre su propio QA. Respuestas: 401 sin sesión, 404 inexistente o ajeno, nunca 403 — no se revela que el registro existe (los 403/404 de la fase se resuelven como 404, como ya hacía `PATCH /:id`).
+> - **`toQaRecordDetailShape` (D10):** devuelve la forma de la lista (`toQaRecordShape`) **más** `checklist`, `qaStatus`, `qaComment` y `checklistNames` **solo cuando `closed_at` tiene valor**. Un QA abierto responde *idéntico* a `/mine` aunque un Shadow lo tenga tomado; `GET /mine` no se tocó.
+> - **`checklistNames` sale del servidor** (`MANUAL_CHECKLIST` + `QA_BUGS` de `src/services/qaBugCatalog.js`, en ese orden): el navegador no decide nombres ni orden (mismo criterio que el tipo/severidad de F5, D7).
+> - **Pantalla:** `my-qa.html` envuelve lo ya existente en `#mq-view-body` y agrega `#mq-view-review` (oculto por defecto) con `QA Status`, `QA Comment`, `Manual checklist` y `#mq-view-actions` con el botón. Navegación y `actionButton('Ver','ver')` intactos (D33). **Sin CSS nuevo** — reutiliza `myqa-view__block`, `admin-subtitle`, `admin-badge--*`, `admin-note`, `myqa-findings`, `myqa-task-id`, `qa-actions` y `ctrl-btn ctrl-btn--pdf` (el `[hidden] { display: none !important }` de `styles.css:10` es lo que mantiene ocultos los bloques sobre reglas `display: flex`).
+> - **Cada "Ver" relee el registro** (`GET /api/qa-records/:id`) en vez de usar la fila de la lista, así un QA cerrado *después* de cargar la lista abre ya cerrado. 401 → `/login.html`; cualquier otro error → mensaje y el diálogo no se abre.
+> - **QaView** (`public/qa-view.js`) sigue siendo el único renderizador de resumen/hallazgos; lo nuevo son `naMarks`, `naMark` y `checklistList`: las marcas `_na` ahora se pintan en las secciones de "Ver" (badge `N/A` + su explicación) y el checklist manual se dibuja como lista con su estado como badge. El lookup de estado usa `Object.hasOwn`, no la cadena de prototipos.
+> - **PDF (D2):** `downloadPdf()` con la misma librería y el mismo patrón que `downloadPDF()` de `index.html` (html2pdf 0.10.1, clon de `#mq-view-body` + encabezado `QA Report · <taskId>`, `letter`, margen 0.5, jpeg 0.98, escala 2, nombre `qa-<taskId>.pdf`). El botón solo se pinta con `closedAt` y el listener lo vuelve a exigir; si la librería no cargó se cierra el diálogo y se avisa, porque el mensaje vive detrás del `<dialog>` modal. Todo entra por `textContent`.
+> - **Tests:** 5 nuevos en `test/qaRecordsApi.test.js` — 401 anónimo, 404 ajeno, D10 con un Shadow tomando el QA abierto, cierre completo (status/comentario/checklist con `checklistNames` y las marcas `_na`) y una prueba estática de `my-qa.html` + `my-qa.js`: ids, la URL de html2pdf, `closedAt`, `cloneNode`, `QaView.checklistList`/`naMark`, `doesNotMatch /innerHTML|insertAdjacentHTML|outerHTML/` y `actionButton('Ver','ver')` sin cambios. **Suite: 182/182.** Sin harness de DOM en el repo: la pantalla queda para la prueba manual de F6.
 
 ---
 
@@ -395,7 +416,7 @@ Consecuencia para F1: el resumen (D3) guarda cada hallazgo de la herramienta **c
 - [ ] `GET` CSV mensual, solo Admin, del mes indicado (en hora de Bolivia, D13); se puede bajar cuando quiera, también el mes en curso (D16).
 - [ ] `GET` CSV del Shadow: **solo los QA que él revisó y cerró**, por día o por rango.
 - [ ] Escapar comas, comillas y saltos de línea; proteger contra fórmulas en Excel (`=`, `+`, `-`, `@`).
-- [ ] Definir columnas (Duda 1).
+- [x] Columnas definidas (D35): CMS Link, Filter Date, Date QA Completed, ID, Owner, QA Comment, QA Completed By, QA Status.
 
 **Criterios de aceptación:**
 - Un `qa_engineer` recibe 403 en el CSV de Admin.
@@ -446,14 +467,14 @@ Consecuencia para F1: el resumen (D3) guarda cada hallazgo de la herramienta **c
 | F3 Vista Engineer | completada 2026-11-12: `GET /mine` (mes de Bolivia D13), `PATCH /:id` (solo owner, solo taskId), 404 ajeno, 409 duplicado y 409 cerrado, pantalla `my-qa.html`/`my-qa.js` con link "Mis QA" en `index.html`; 18 tests en `qaRecordsApi.test.js`, suite 150/150 | — (sin commit) |
 | F4 Rol QA Shadow | completada 2026-11-16: migración 006 (ENUM con `qa_shadow`, sin DROP), `USER_ROLES` y selector de rol, `requirePageRole` para `shadow.html`, guarda `requireRole('qa_shadow')` para F5, D9 en la misma transacción; RED → GREEN, `npm run migrate` no-op al repetir, suite 159/159 | — (sin commit, a pedido) |
 | F5 Vista Shadow y cierre | **completada 2026-11-21** (servidor + pantalla): 5 rutas con `requireRole('qa_shadow')`, cola/historial/búsqueda, `take`/`review`/`close` atómicos, catálogo `qaBugCatalog.js` (D7/D20/D21/D25), D8, D24, D34 y guarda de `updateTaskId`; D26/D27 (N/A opcional sobre hallazgos de la herramienta con explicación opcional, persistido en `_na` dentro del `checklist`, sin migración); pantalla `shadow.html`/`shadow.js` con cola, formulario, previsualización D8 e historial en modo lectura, y `/shadow.js` bajo el mismo gate; 16 tests en `qaRecordsShadow.test.js` (RED → GREEN), suite 175/175; decisiones anotadas arriba. **Falta solo la prueba manual** de esta fase | — (sin commit, a pedido) |
-| F6 Resultado y PDF para el Engineer | pendiente; decidido (D2) | — |
-| F7 Vista Admin y CSV | pendiente; Duda 1 | — |
+| F6 Resultado y PDF para el Engineer | **completada 2026-11-26**: `GET /api/qa-records/:id` solo para el owner con los campos de revisión gated por `closed_at` (D10) y `checklistNames` del catálogo del servidor; diálogo "Ver" con QA Status, QA Comment, checklist manual y marcas N/A, más el botón **Download PDF** (html2pdf, solo QA cerrado, D2); 5 tests nuevos en `qaRecordsApi.test.js` (RED → GREEN), suite 182/182; decisiones anotadas arriba. **Falta solo la prueba manual** de esta fase | — (sin commit, a pedido) |
+| F7 Vista Admin y CSV | pendiente; columnas definidas (D35) | — |
 | F8 Borrado mensual | pendiente; decidido (D4) | — |
 
-Orden sugerido: F1 a F5 completadas (F5 sin commit, a pedido; falta su prueba manual); sigue F6.
+Orden sugerido: F1 a F6 completadas (F5 y F6 sin commit, a pedido; falta la prueba manual de ambas); sigue F7.
 
 ## Dudas
 
-Resueltas: D1 a D18 (2026-11-07) y D22 a D31 (2026-11-10). Ver Decisiones.
+Resueltas: D1 a D18 (2026-11-07), D22 a D31 (2026-11-10) y la Duda 1 de las columnas del CSV (D35, 2026-11-26). Ver Decisiones.
 
-1. **Columnas de los CSV** (D31): la usuaria pasa la lista; los dos CSV usan las mismas columnas.
+No quedan dudas abiertas.

@@ -456,7 +456,7 @@ export function toShadowShape(record) {
 // to save/close. Never served to the owner before the closure (D10, F6).
 export function toShadowReviewShape(record) {
   return {
-    ...toShadowShape(record),
+    ...toQaRecordShape(record),
     checklist: record.checklist ?? null,
     qaStatus: record.qa_status ?? null,
     qaComment: record.qa_comment ?? null,
@@ -464,6 +464,31 @@ export function toShadowReviewShape(record) {
     failedCount: record.failed_count,
     opportunityCount: record.opportunity_count,
     closedBy: record.closed_by ?? null,
+  };
+}
+
+// F6: the label of every manual checklist item, straight from the server's
+// own BUGS.md catalog (D7). The client renders the stored ids with these
+// names instead of keeping a second copy of the table.
+const CHECKLIST_NAMES = Object.freeze(
+  Object.fromEntries(MANUAL_CHECKLIST.map((item) => [item, QA_BUGS[item].name]))
+);
+
+// F6: the owner's detail view (D2, D33). It is the list shape plus the
+// Shadow's review — and only while the QA is CLOSED: while it is open the
+// owner must not see the checklist, the status or the comment, not even
+// when a Shadow already took it and is writing on it (D10). `checklist` is
+// the stored column as-is, `_na` marks included (D26), and
+// `checklistNames` labels its items for the screen.
+export function toQaRecordDetailShape(record) {
+  const base = toQaRecordShape(record);
+  if (!record.closed_at) return base;
+  return {
+    ...base,
+    checklist: record.checklist ?? null,
+    qaStatus: record.qa_status ?? null,
+    qaComment: record.qa_comment ?? null,
+    checklistNames: CHECKLIST_NAMES,
   };
 }
 
@@ -605,6 +630,21 @@ export function createQaRecordService({ pool }) {
       const { from, to } = boliviaMonthRange();
       const records = await qaRecordRepository.list(pool, { ownerId, from, to });
       return records.map(toQaRecordShape);
+    },
+
+    // GET /api/qa-records/:id (F6, spec step 7): one record of the session
+    // user's own, with the review only when it is closed (D10, above). Not
+    // found and "not yours" answer the same 404, so an id can never be
+    // probed for existence, and the list endpoint stays untouched (D33).
+    async getOwnRecord({ id, ownerId }) {
+      if (!ownerId) {
+        throw new AppError(401, 'unauthenticated', 'Sign in to see a saved QA.');
+      }
+      const record = await qaRecordRepository.findById(pool, id);
+      if (!record || record.owner_id !== ownerId) {
+        throw new AppError(404, 'not_found', 'QA record not found.');
+      }
+      return toQaRecordDetailShape(record);
     },
 
     // PATCH /api/qa-records/:id (F3, spec step 4): only the Task ID can be

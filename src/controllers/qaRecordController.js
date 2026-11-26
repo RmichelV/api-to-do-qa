@@ -20,6 +20,17 @@ export function createQaRecordController({ service }) {
       res.json({ records });
     },
 
+    // F6: one of the session user's own QAs (D2, D33). The review fields
+    // come with it only when the QA is closed — the service decides that
+    // rule (D10), this layer only passes the ids around.
+    async getRecord(req, res) {
+      const record = await service.getOwnRecord({
+        id: req.params.id,
+        ownerId: req.user?.id ?? null,
+      });
+      res.json({ record });
+    },
+
     // F3: correct the Task ID of one of the user's own records.
     async patch(req, res) {
       const record = await service.updateTaskId({

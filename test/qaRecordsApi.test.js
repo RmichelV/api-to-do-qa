@@ -642,6 +642,218 @@ test('the Ver button shows the summary by section and the note, without innerHTM
   assert.doesNotMatch(js, /outerHTML/);
 });
 
+// ---------------------------------------------------------------------
+// F6: the owner's own detail (GET /:id). The review fields reach the
+// owner only once the QA is closed (D2, D10, D33) — never before, even
+// when a Shadow already took it and is writing on it.
+// ---------------------------------------------------------------------
+
+const SHADOW_EMAIL = 'shadow@example.com';
+const SHADOW_PASSWORD = 'shadow password 1';
+
+// The manual checklist of PLAN F0 (D19/D24), mirrored here exactly like in
+// qaRecordsShadow.test.js: the tests pin the list the server enforces.
+const MANUAL_ITEMS = [
+  'OPP-01', 'OPP-02', 'FAIL-01', 'FAIL-11', 'FAIL-12', 'FAIL-13',
+  'FAIL-14', 'FAIL-15', 'FAIL-16', 'FAIL-17', 'CRIT-02', 'CRIT-03',
+];
+
+function fullChecklist(value = 'passed') {
+  return Object.fromEntries(MANUAL_ITEMS.map((id) => [id, value]));
+}
+
+async function seedShadow(base, pool) {
+  return seedExtraUser(base, pool, {
+    email: SHADOW_EMAIL,
+    password: SHADOW_PASSWORD,
+    fullName: 'QA Shadow',
+    role: 'qa_shadow',
+  });
+}
+
+// The F5 flow exactly as the Shadow screen runs it: take, then act.
+async function takeQa(base, id, shadowCookie) {
+  const response = await request(base, 'POST', `/api/qa-records/${id}/take`, undefined, cookieHeader(shadowCookie));
+  assert.equal(response.status, 200, `take: ${await response.clone().text()}`);
+}
+
+// A summary whose only finding carries a BUGS.md id, so the Shadow can
+// mark it N/A (D26) when closing.
+function closableSummary() {
+  return {
+    version: 1,
+    ranAt: '2026-11-25T14:03:00Z',
+    checks: {
+      linkStatus: {
+        status: 'fail',
+        result: '1 of 21 links failed (1 not returning 200)',
+        total: 21,
+        failed: 1,
+        items: [{ bugId: 'FAIL-06', device: 'D', text: '404 https://example.com/old-page' }],
+      },
+      images: { status: 'pass', total: 12, failed: 0 },
+    },
+  };
+}
+
+test('GET /api/qa-records/:id requires a session', { skip: skipReason }, async (t) => {
+  const { base } = await startApp(t);
+
+  const response = await request(base, 'GET', `/api/qa-records/${randomUUID()}`);
+
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthenticated');
+});
+
+test('GET /api/qa-records/:id answers 404 for a record that is not yours (F6)', { skip: skipReason }, async (t) => {
+  const { base, pool, cookie } = await seedAndLogin(t);
+  const created = await request(base, 'POST', '/api/qa-records', saveBody(), cookieHeader(cookie));
+  const { id } = (await created.json()).record;
+
+  const other = await seedExtraUser(base, pool, {
+    email: 'other-engineer@example.com',
+    password: 'other engineer password 1',
+    fullName: 'Other Engineer',
+  });
+  const foreign = await request(base, 'GET', `/api/qa-records/${id}`, undefined, cookieHeader(other.cookie));
+  assert.equal(foreign.status, 404);
+  assert.equal((await foreign.json()).error, 'not_found');
+
+  // An id nobody owns answers the same way (no existence leak).
+  const missing = await request(base, 'GET', `/api/qa-records/${randomUUID()}`, undefined, cookieHeader(cookie));
+  assert.equal(missing.status, 404);
+  assert.equal((await missing.json()).error, 'not_found');
+});
+
+test('while the QA is open the owner never sees the review, even taken by a Shadow (D10)', { skip: skipReason }, async (t) => {
+  const { base, pool, cookie } = await seedAndLogin(t);
+  const created = await request(base, 'POST', '/api/qa-records', saveBody(), cookieHeader(cookie));
+  const { id } = (await created.json()).record;
+  const shadow = await seedShadow(base, pool);
+
+  // The Shadow takes it and writes a draft: checklist, status and comment
+  // are really stored, so the owner's answer is what withholds them.
+  await takeQa(base, id, shadow.cookie);
+  const progress = await request(
+    base,
+    'PATCH',
+    `/api/qa-records/${id}/review`,
+    { checklist: { 'OPP-01': 'passed' }, qaStatus: 'In review', qaComment: 'Looking into it.' },
+    cookieHeader(shadow.cookie)
+  );
+  assert.equal(progress.status, 200, `review: ${await progress.clone().text()}`);
+
+  const [[stored]] = await pool.execute(
+    'SELECT checklist, qa_status, qa_comment FROM qa_records WHERE id = ?',
+    [id]
+  );
+  assert.ok(stored.checklist, 'the draft must really be on disk');
+  assert.equal(stored.qa_status, 'In review');
+  assert.equal(stored.qa_comment, 'Looking into it.');
+
+  const detail = await request(base, 'GET', `/api/qa-records/${id}`, undefined, cookieHeader(cookie));
+  assert.equal(detail.status, 200);
+  const record = (await detail.json()).record;
+  assert.equal(record.taskId, 'D-174735');
+  assert.equal(record.closedAt, null);
+  assert.ok(!('checklist' in record), 'no checklist while the QA is open');
+  assert.ok(!('qaStatus' in record), 'no status while the QA is open');
+  assert.ok(!('qaComment' in record), 'no comment while the QA is open');
+
+  // The list stays exactly as F3 built it (no review fields at all).
+  const mine = await request(base, 'GET', '/api/qa-records/mine', undefined, cookieHeader(cookie));
+  const row = (await mine.json()).records.find((entry) => entry.id === id);
+  assert.ok(!('checklist' in row));
+  assert.ok(!('qaStatus' in row));
+  assert.ok(!('qaComment' in row));
+});
+
+test('a closed QA gives the owner the status, the comment, the checklist and the N/A marks', { skip: skipReason }, async (t) => {
+  const { base, pool, cookie } = await seedAndLogin(t);
+  const created = await request(
+    base,
+    'POST',
+    '/api/qa-records',
+    saveBody({ taskId: 'D-555001', summary: closableSummary() }),
+    cookieHeader(cookie)
+  );
+  assert.equal(created.status, 201, `save: ${await created.clone().text()}`);
+  const { id } = (await created.json()).record;
+  const shadow = await seedShadow(base, pool);
+
+  await takeQa(base, id, shadow.cookie);
+  const closed = await request(
+    base,
+    'POST',
+    `/api/qa-records/${id}/close`,
+    {
+      // D24: the whole manual checklist; FAIL-01 as a bug (D21/D20).
+      checklist: { ...fullChecklist(), 'FAIL-01': 'bug' },
+      bugDevices: { 'FAIL-01': 'D' },
+      // D26: the tool finding is dismissed with an explanation (D27).
+      naFindings: { 'linkStatus#0': 'Page was retired before the QA.' },
+    },
+    cookieHeader(shadow.cookie)
+  );
+  assert.equal(closed.status, 200, `close: ${await closed.clone().text()}`);
+
+  const detail = await request(base, 'GET', `/api/qa-records/${id}`, undefined, cookieHeader(cookie));
+  assert.equal(detail.status, 200);
+  const record = (await detail.json()).record;
+  assert.ok(record.closedAt, 'the record must read as closed');
+  assert.equal(record.qaStatus, 'Failed'); // one bug: its own severity (D21)
+  assert.equal(record.qaComment, 'D / Styling / Failed / Cropped images'); // D20
+  assert.equal(record.checklist['FAIL-01'], 'bug');
+  assert.equal(record.checklist['OPP-02'], 'passed');
+  assert.equal(record.checklist._na['linkStatus#0'], 'Page was retired before the QA.');
+  // The item names come from the server's BUGS.md catalog (D7).
+  assert.equal(record.checklistNames['FAIL-01'], 'Cropped images');
+  assert.equal(record.checklistNames['OPP-01'], 'Margins and paddings');
+
+  // /mine keeps its F3 shape: no review fields, closed or not.
+  const mine = await request(base, 'GET', '/api/qa-records/mine', undefined, cookieHeader(cookie));
+  const row = (await mine.json()).records.find((entry) => entry.id === id);
+  assert.ok(!('checklist' in row));
+  assert.ok(!('qaStatus' in row));
+  assert.ok(!('qaComment' in row));
+});
+
+// F6 screen: the "Ver" dialog of "Mis QA" gains the review and the PDF,
+// both gated on closedAt, and the PDF is built from the dialog itself.
+// Everything the user reads goes through textContent (no innerHTML).
+test('the Mis QA dialog carries the closed review and the PDF button (F6)', () => {
+  const html = fs.readFileSync(path.join(PUBLIC_DIR, 'my-qa.html'), 'utf8');
+  assert.match(html, /id="mq-view-body"/);
+  assert.match(html, /id="mq-view-review"/);
+  assert.match(html, /id="mq-view-status"/);
+  assert.match(html, /id="mq-view-comment"/);
+  assert.match(html, /id="mq-view-checklist"/);
+  assert.match(html, /id="mq-view-pdf"/);
+  // The same cdnjs html2pdf bundle index.html already loads.
+  assert.match(html, /cdnjs\.cloudflare\.com\/ajax\/libs\/html2pdf\.js\/0\.10\.1\/html2pdf\.bundle\.min\.js/);
+
+  const js = fs.readFileSync(path.join(PUBLIC_DIR, 'my-qa.js'), 'utf8');
+  // The detail endpoint is where the review comes from (D10): a plain GET
+  // of the record the row points at — never a field of the list response.
+  assert.match(js, /await fetch\(`\/api\/qa-records\/\$\{id\}`\)/);
+  assert.match(js, /closedAt/);
+  assert.match(js, /html2pdf/);
+  assert.match(js, /cloneNode/);
+  // The checklist and the N/A marks come from the shared renderer.
+  assert.match(js, /QaView\.checklistList/);
+  assert.match(js, /QaView\.naMark/);
+  // Navigation is untouched: the same "Ver" action on every row.
+  assert.match(js, /actionButton\('Ver', 'ver'\)/);
+  assert.match(js, /dataset\.action === 'ver'/);
+  assert.doesNotMatch(js, /innerHTML/);
+  assert.doesNotMatch(js, /insertAdjacentHTML/);
+  assert.doesNotMatch(js, /outerHTML/);
+
+  const view = fs.readFileSync(path.join(PUBLIC_DIR, 'qa-view.js'), 'utf8');
+  assert.match(view, /_na/);
+  assert.doesNotMatch(view, /innerHTML|insertAdjacentHTML|outerHTML/);
+});
+
 // The tool paints some H1 results orange (only an sr-only H1, or an H1
 // that differs from the sr-only one): a warning, not a failure. The summary
 // keeps that as `warn` so every view shows it orange, never as Failed.

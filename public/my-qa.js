@@ -4,6 +4,12 @@
 // the session user owns, and answers 409 when the new Task ID is taken or
 // the QA is already closed (F5). The client below only renders those answers:
 // only the Task ID is sent (D12), never the note or the summary.
+//
+// F6 (SPEC step 7): "Ver" reads GET /api/qa-records/:id and, only when the
+// QA is closed, adds the Shadow's review — status, comment, manual
+// checklist and the N/A marks (D10) — plus a PDF built in the browser from
+// exactly what the dialog shows. Every string reaches the DOM through
+// textContent: summaries, notes and server messages are user data.
 const API = '/api/qa-records/mine';
 const TASK_ID_PATTERN = /^[A-Za-z]-\d+$/;
 
@@ -13,14 +19,25 @@ const rows = document.getElementById('mq-records');
 const emptyBox = document.getElementById('mq-empty');
 const refreshButton = document.getElementById('mq-refresh');
 // D33 read-only dialog: summary per section plus the note for the Shadow.
+// F6 adds the Shadow's review (closed QA only, D10) and the PDF.
 const viewDialog = document.getElementById('mq-view-dialog');
 const viewTitle = document.getElementById('mq-view-title');
 const viewUrl = document.getElementById('mq-view-url');
 const viewNote = document.getElementById('mq-view-note');
 const viewSections = document.getElementById('mq-view-sections');
 const viewClose = document.getElementById('mq-view-close');
+const viewBody = document.getElementById('mq-view-body');
+const viewReview = document.getElementById('mq-view-review');
+const viewStatus = document.getElementById('mq-view-status');
+const viewComment = document.getElementById('mq-view-comment');
+const viewChecklist = document.getElementById('mq-view-checklist');
+const viewActions = document.getElementById('mq-view-actions');
+const pdfButton = document.getElementById('mq-view-pdf');
 
 let records = [];
+// The QA currently open in the dialog (F6): the PDF is built from it and
+// only ever offered for a closed one.
+let viewing = null;
 
 function showError(message) {
   errorBox.textContent = message;
@@ -188,11 +205,11 @@ async function patchTaskId(record, rawTaskId, saveButton, cancelButton) {
   }
 }
 
-// ── D33: read-only view of the saved QA ────────────────────────────────
-// The list already carries `summary` and `note`, so the view never asks the
-// server again. Sections and findings are drawn by QaView (qa-view.js),
-// the same renderer as the QA Shadow screen; every string reaches the DOM
-// through textContent, never as HTML.
+// ── D33 + F6: read-only view of the saved QA ───────────────────────────
+// Sections and findings are drawn by QaView (qa-view.js), the same renderer
+// as the QA Shadow screen; every string reaches the DOM through textContent,
+// never as HTML. The list already carries `summary` and `note`, but the
+// review fields only exist in GET /:id, so "Ver" re-reads the record (F6).
 function textParagraph(className, text) {
   const paragraph = document.createElement('p');
   paragraph.className = className;
@@ -202,7 +219,9 @@ function textParagraph(className, text) {
 
 // One block per section: readable name + status, the result line the
 // panel shows and its findings (bugId · severity · device chips + text).
-function buildSection(name, check) {
+// `na` are the N/A marks the Shadow stored with the checklist (D26): a
+// marked finding carries its badge and its explanation (D27).
+function buildSection(name, check, na = null) {
   const section = document.createElement('section');
   section.className = 'myqa-section';
   section.append(QaView.sectionHeading(name, check));
@@ -213,17 +232,75 @@ function buildSection(name, check) {
   if (items.length > 0) {
     const list = document.createElement('ul');
     list.className = 'myqa-findings';
-    for (const item of items) {
+    items.forEach((item, index) => {
       const entry = document.createElement('li');
       entry.append(QaView.findingContent(item));
+      const mark = QaView.naMark(na, `${name}#${index}`);
+      if (mark) entry.append(mark);
       list.append(entry);
-    }
+    });
     section.append(list);
   }
   return section;
 }
 
-function openView(record) {
+// F6: what "Ver" asks the server for. The list already has the summary and
+// the note, but the review fields only exist in the detail endpoint (D10),
+// so every "Ver" reads the record fresh — that way a QA closed since the
+// list loaded opens with its result. 401 sends the user to the login page;
+// any other answer is shown as-is and the dialog stays closed.
+async function fetchRecord(id) {
+  let response;
+  try {
+    response = await fetch(`/api/qa-records/${id}`);
+  } catch {
+    showError('Could not reach the server. Reload the page and try again.');
+    return null;
+  }
+  const body = await response.json().catch(() => null);
+  if (response.status === 401 && body?.error === 'unauthenticated') {
+    redirectToLogin();
+    return null;
+  }
+  if (!response.ok) {
+    showError(body?.message ?? `The server answered ${response.status}.`);
+    return null;
+  }
+  return body?.record ?? null;
+}
+
+// The QA Status as a coloured badge: the server text is generated (D21) and
+// the Shadow may have edited it (D8), so anything unrecognised stays grey.
+function statusBadge(text) {
+  const value = String(text ?? '');
+  let variant = 'admin-badge--closed';
+  if (value.startsWith('Passed')) variant = 'admin-badge--on';
+  else if (value.startsWith('Opportunity') || value.startsWith('Warning')) variant = 'admin-badge--warn';
+  else if (value.startsWith('Failed') || value.startsWith('Critical')) variant = 'admin-badge--off';
+  return `admin-badge ${variant}`;
+}
+
+// F6: the review of a closed QA (D10). While the QA is open the section
+// and the PDF button stay hidden, so the dialog is exactly the D33 view.
+function renderReview(record) {
+  const closed = Boolean(record.closedAt);
+  viewReview.hidden = !closed;
+  viewActions.hidden = !closed;
+  if (!closed) return;
+
+  viewStatus.textContent = record.qaStatus ? String(record.qaStatus) : '—';
+  viewStatus.className = statusBadge(record.qaStatus);
+
+  viewComment.textContent = record.qaComment ? String(record.qaComment) : 'No comment was left.';
+  viewComment.classList.toggle('admin-note', !record.qaComment);
+
+  const list = QaView.checklistList(record.checklist, record.checklistNames);
+  viewChecklist.replaceChildren(
+    list ?? textParagraph('admin-empty', 'This QA has no stored manual checklist.')
+  );
+}
+
+function renderView(record) {
   viewTitle.textContent = record.taskId;
   viewUrl.replaceChildren(QaView.pageLink(record.pageUrl, { compact: false }));
   viewNote.textContent = record.note
@@ -231,6 +308,7 @@ function openView(record) {
     : 'No note was left for the QA Shadow.';
   viewNote.classList.toggle('admin-note', !record.note);
 
+  const na = QaView.naMarks(record.checklist);
   const checks = record.summary?.checks;
   if (QaView.isPlainObject(checks)) {
     // Failed sections first: that is what the reader is looking for.
@@ -239,19 +317,76 @@ function openView(record) {
     );
     const grid = document.createElement('div');
     grid.className = 'qa-sections';
-    grid.append(...entries.map(([name, check]) => buildSection(name, check)));
+    grid.append(...entries.map(([name, check]) => buildSection(name, check, na)));
     viewSections.replaceChildren(QaView.overview(checks), grid);
   } else {
     viewSections.replaceChildren(textParagraph('admin-empty', 'This QA has no saved summary.'));
   }
 
+  renderReview(record);
+}
+
+async function openView(record) {
+  clearFeedback();
+  const detail = await fetchRecord(record.id);
+  if (!detail) return;
+  viewing = detail;
+  renderView(detail);
   if (typeof viewDialog.showModal === 'function') viewDialog.showModal();
   else viewDialog.setAttribute('open', '');
 }
 
-viewClose.addEventListener('click', () => {
+// ── F6: the PDF of a closed QA ─────────────────────────────────────────
+// Built in the browser from #mq-view-body, i.e. from exactly what the
+// dialog shows, with the same html2pdf bundle index.html uses for its own
+// report. textContent everywhere: the saved data is never markup.
+function downloadPdf(record) {
+  if (typeof html2pdf !== 'function') {
+    // The message box sits behind the modal, so close the dialog first.
+    closeView();
+    showError('The PDF library is not available yet. Reload the page and try again.');
+    return;
+  }
+
+  const container = document.createElement('div');
+
+  const header = document.createElement('div');
+  header.style.marginBottom = '20px';
+  const title = document.createElement('h1');
+  title.textContent = `QA Report · ${record.taskId}`;
+  title.style.textAlign = 'center';
+  const meta = document.createElement('p');
+  meta.textContent = `Generated ${new Date().toLocaleString()}`;
+  header.append(title, meta);
+
+  container.append(header, viewBody.cloneNode(true));
+
+  const options = {
+    margin: 0.5,
+    filename: `qa-${record.taskId}.pdf`,
+    image: { type: 'jpeg', quality: 0.98 },
+    html2canvas: { scale: 2 },
+    jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
+  };
+
+  html2pdf().set(options).from(container).save();
+}
+
+// Closing the dialog forgets the record it was showing (F6: the PDF is
+// built from that one).
+function closeView() {
   if (typeof viewDialog.close === 'function') viewDialog.close();
   else viewDialog.removeAttribute('open');
+  viewing = null;
+}
+
+viewClose.addEventListener('click', closeView);
+
+// F6: the download belongs to a CLOSED QA only (D2) — the button is hidden
+// for an open one, and this guard repeats the rule rather than trusting it.
+pdfButton.addEventListener('click', () => {
+  if (!viewing?.closedAt) return;
+  downloadPdf(viewing);
 });
 
 rows.addEventListener('click', (event) => {
