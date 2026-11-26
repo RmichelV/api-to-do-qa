@@ -1,73 +1,6 @@
-// QA Shadow screen (PLAN F5 / SPEC step 6): the pending queue with its
-// Task ID search (D14), the review form and the Shadow's own history.
-//
-// The server owns every rule (D5, D10, D14, D21, D24, D26): this file only
-// renders what it answers and shows the message the API returns — the 409
-// of a QA somebody else took or that is already closed, the 403 of one that
-// is not yours, the 400 of an incomplete checklist. Every string that
-// reaches the DOM goes through textContent: notes, summaries and server
-// messages are user data and are never parsed as HTML.
-//
-// The queue carries no checklist (F6 adds the owner's view), so reloading
-// while a review is open starts the form empty again: the marks saved with
-// "Guardar avance" stay on the server, only the form loses them.
-const API = '/api/qa-records';
-
-// The BUGS.md criteria (D7), copied from src/services/qaBugCatalog.js.
-// This copy only LABELS the checklist and previews the generated status
-// and comment (D8): the server recomputes both from its own catalog when
-// it closes the QA, so a stale copy here can never change the result.
-const QA_BUGS = Object.freeze({
-  'OPP-01': { name: 'Margins and paddings', type: 'Styling', severity: 'Opportunity' },
-  'OPP-02': { name: 'Visual styling (colors, gradients, CTAs, links, content)', type: 'Styling', severity: 'Opportunity' },
-  'FAIL-01': { name: 'Cropped images', type: 'Styling', severity: 'Failed' },
-  'FAIL-02': { name: 'Image attributes: src', type: 'Images', severity: 'Failed' },
-  'FAIL-03': { name: 'Image attributes: title', type: 'Images', severity: 'Failed' },
-  'FAIL-04': { name: 'Image attributes: alt', type: 'Images', severity: 'Failed' },
-  'FAIL-05': { name: 'Relative link', type: 'Links', severity: 'Failed' },
-  'FAIL-06': { name: 'Broken links', type: 'Links', severity: 'Failed' },
-  'FAIL-07': { name: 'Links not verified', type: 'Links', severity: 'Failed' },
-  'FAIL-08': { name: 'Anchors not configured in Composer', type: 'Anchors', severity: 'Failed' },
-  'FAIL-09': { name: 'Relative path with anchor', type: 'Anchors', severity: 'Failed' },
-  'FAIL-10': { name: 'Double H1 tags', type: 'H1', severity: 'Failed' },
-  'FAIL-11': { name: 'Incorrect H1 page title', type: 'H1', severity: 'Failed' },
-  'FAIL-12': { name: 'Inventory: wrong number of vehicles', type: 'Inventory', severity: 'Failed' },
-  'FAIL-13': { name: 'Inventory: wrong vehicle inventory', type: 'Inventory', severity: 'Failed' },
-  'FAIL-14': { name: 'Inventory: wrong inventory style', type: 'Inventory', severity: 'Failed' },
-  'FAIL-15': { name: 'Sitemap XML/HTML not enabled', type: 'SEO', severity: 'Failed' },
-  'FAIL-16': { name: 'Lead source: incorrect Source field in forms', type: 'Forms', severity: 'Failed' },
-  'FAIL-17': { name: 'FAQ Schema', type: 'SEO', severity: 'Failed' },
-  'CRIT-01': { name: 'Missing copy', type: 'Copy', severity: 'Critical' },
-  'CRIT-02': { name: 'Wrong copy', type: 'Copy', severity: 'Critical' },
-  'CRIT-03': { name: 'Instructions not followed', type: 'Instructions', severity: 'Critical' },
-});
-
-// The manual checklist (D19): the bugs the tool does NOT check, in the
-// order of the F0 table.
-const MANUAL_ITEMS = [
-  'OPP-01', 'OPP-02', 'FAIL-01', 'FAIL-11', 'FAIL-12', 'FAIL-13',
-  'FAIL-14', 'FAIL-15', 'FAIL-16', 'FAIL-17', 'CRIT-02', 'CRIT-03',
-];
-
-const CHECK_STATES = [
-  { value: 'passed', label: 'Passed' },
-  { value: 'bug', label: 'Bug' },
-  { value: 'n/a', label: 'N/A' },
-];
-const BUG_DEVICES = ['M', 'D', 'M/D'];
-const SEVERITIES = ['Critical', 'Failed', 'Opportunity'];
-const DESCRIPTION_MAX = 200; // same cap as the summary texts (D3)
-
-const errorBox = document.getElementById('sh-error');
-const successBox = document.getElementById('sh-success');
-
-const pendingRows = document.getElementById('sh-pending-rows');
-const pendingEmpty = document.getElementById('sh-pending-empty');
-const pendingSearch = document.getElementById('sh-pending-search');
-const pendingSearchButton = document.getElementById('sh-pending-search-btn');
-const pendingClearButton = document.getElementById('sh-pending-clear-btn');
-const pendingRefreshButton = document.getElementById('sh-pending-refresh');
-
+// QA Shadow · Review (shadow-review.html?id=…): the review form of one QA
+// (D8, D19, D21, D24, D26, D27), or a closed QA read-only. Shared helpers
+// come from shadow-common.js.
 const reviewSection = document.getElementById('sh-review');
 const reviewTitle = document.getElementById('sh-review-title');
 const reviewBack = document.getElementById('sh-review-back');
@@ -82,17 +15,6 @@ const commentInput = document.getElementById('sh-comment');
 const saveButton = document.getElementById('sh-save');
 const closeButton = document.getElementById('sh-close');
 
-const historyRows = document.getElementById('sh-history-rows');
-const historyEmpty = document.getElementById('sh-history-empty');
-const historySearch = document.getElementById('sh-history-search');
-const historySearchButton = document.getElementById('sh-history-search-btn');
-const historyClearButton = document.getElementById('sh-history-clear-btn');
-const historyRefreshButton = document.getElementById('sh-history-refresh');
-
-let pending = [];
-let history = [];
-let pendingQuery = '';
-let historyQuery = '';
 // The record on screen and how: "edit" (a QA this Shadow took, D10) or
 // "view" (a closed one from the history, read-only).
 let current = null;
@@ -101,83 +23,6 @@ let mode = 'edit';
 // with the generated value the server computes from its own catalog.
 let statusDirty = false;
 let commentDirty = false;
-
-function showError(message) {
-  errorBox.textContent = message;
-  errorBox.hidden = false;
-  successBox.hidden = true;
-}
-
-function showSuccess(message) {
-  successBox.textContent = message;
-  successBox.hidden = false;
-  errorBox.hidden = true;
-}
-
-function clearFeedback() {
-  errorBox.textContent = '';
-  errorBox.hidden = true;
-  successBox.hidden = true;
-}
-
-function redirectToLogin() {
-  window.location.href = '/login.html';
-}
-
-// One request to the API: the 401 of an expired session sends the Shadow
-// to the login page, every other answer comes back with its body so the
-// caller can show the message the server wrote.
-async function api(method, path, payload) {
-  const response = await fetch(path, {
-    method,
-    headers: payload === undefined ? {} : { 'Content-Type': 'application/json' },
-    ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
-  });
-  const body = await response.json().catch(() => null);
-  if (response.status === 401 && body?.error === 'unauthenticated') {
-    redirectToLogin();
-    return null;
-  }
-  return { status: response.status, ok: response.ok, body };
-}
-
-function fail(result) {
-  showError(result.body?.message ?? `The server answered ${result.status}.`);
-}
-
-// The API stores UTC (design §4): only append "Z" when there is no zone.
-function formatDate(value) {
-  if (!value) return '—';
-  const raw = String(value);
-  const iso = /[zZ]|[+-]\d{2}:?\d{2}$/.test(raw) ? raw : `${raw.replace(' ', 'T')}Z`;
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? raw : date.toLocaleString();
-}
-
-function isPlainObject(value) {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function fieldOrDash(value) {
-  return value === null || value === undefined || value === '' ? '—' : String(value);
-}
-
-function linkCell(pageUrl) {
-  const cell = document.createElement('td');
-  cell.append(QaView.pageLink(pageUrl));
-  return cell;
-}
-
-function actionButton(label, action, variant = 'ctrl-btn--link') {
-  const button = document.createElement('button');
-  button.type = 'button';
-  // .ctrl-btn alone has no background and white text: always pair it with
-  // a colour modifier from styles.css.
-  button.className = `ctrl-btn ${variant}`;
-  button.dataset.action = action;
-  button.textContent = label;
-  return button;
-}
 
 // ── The tool summary, with the N/A mark of a finding (D26/D27) ─────────
 
@@ -279,13 +124,6 @@ function renderSummary(record, { editable, na = null }) {
   grid.className = 'qa-sections';
   grid.append(...entries.map(([name, check]) => buildSection(name, check, { editable, na })));
   reviewSummary.replaceChildren(QaView.overview(checks), grid);
-}
-
-function textParagraph(className, text) {
-  const paragraph = document.createElement('p');
-  paragraph.className = className;
-  paragraph.textContent = text;
-  return paragraph;
 }
 
 // ── The manual checklist (D15/D19/D21/D24) ─────────────────────────────
@@ -510,32 +348,6 @@ function showRecordHead(record) {
     : 'No note was left for the QA Shadow.';
 }
 
-// "Tomar" / "Revisar" (D10): a QA this Shadow already holds opens without
-// another request; a pending one is taken first, and the server decides
-// who wins the race (409 for the loser).
-async function takeOrReview(record) {
-  clearFeedback();
-  if (record.reviewerId) {
-    openReview(record);
-    return;
-  }
-  const result = await api('POST', `${API}/${record.id}/take`, {});
-  if (!result) return;
-  if (!result.ok) {
-    fail(result);
-    return;
-  }
-  const taken = result.body?.record ?? record;
-  // The queue already showed this row as pending: mark it as ours before
-  // the form opens, so the row stops offering "Tomar" (D10).
-  const index = pending.findIndex((entry) => entry.id === taken.id);
-  if (index !== -1) {
-    pending[index] = { ...pending[index], reviewerId: taken.reviewerId };
-    renderPending();
-  }
-  openReview(taken);
-}
-
 function openReview(record) {
   current = record;
   mode = 'edit';
@@ -608,8 +420,6 @@ async function saveProgress() {
       return;
     }
     showSuccess('Progress saved. The QA stays open and yours.');
-    // Refresh the queue so reopening this QA shows the draft just saved.
-    await loadPending();
   } finally {
     setBusy(false);
   }
@@ -628,143 +438,17 @@ async function closeQa() {
       return;
     }
     const closed = result.body?.record;
-    showSuccess(
-      `QA ${closed?.taskId ?? current.taskId} closed with status ${closed?.qaStatus ?? ''}.`
-    );
-    reviewSection.hidden = true;
-    current = null;
-    await Promise.all([loadPending(), loadHistory()]);
+    const params = new URLSearchParams({
+      closed: closed?.taskId ?? current.taskId,
+      status: closed?.qaStatus ?? '',
+    });
+    window.location.href = `${SHADOW_PAGES.history}?${params}`;
   } finally {
     setBusy(false);
   }
 }
 
-// ── The two lists ──────────────────────────────────────────────────────
-
-function buildPendingRow(record) {
-  const row = document.createElement('tr');
-  row.dataset.id = record.id;
-
-  const taskId = document.createElement('td');
-  taskId.className = 'qa-nowrap';
-  const value = document.createElement('span');
-  value.className = 'myqa-task-id';
-  value.textContent = record.taskId;
-  taskId.append(value);
-
-  const owner = document.createElement('td');
-  owner.textContent = fieldOrDash(record.ownerFullName);
-
-  const saved = document.createElement('td');
-  saved.className = 'qa-nowrap';
-  saved.textContent = formatDate(record.createdAt);
-
-  // The queue only holds other people's open QAs and the ones this Shadow
-  // took (D5/D10): a QA this Shadow already took says "Revisar" instead of "Tomar".
-  const action = document.createElement('td');
-  action.className = 'qa-nowrap';
-  const actions = document.createElement('div');
-  actions.className = 'qa-actions';
-  action.append(actions);
-  actions.append(actionButton(record.reviewerId ? 'Revisar' : 'Tomar', 'take'));
-
-  row.append(taskId, linkCell(record.pageUrl), owner, saved, action);
-  return row;
-}
-
-function renderPending() {
-  pendingRows.replaceChildren(...pending.map(buildPendingRow));
-  pendingEmpty.textContent = pendingQuery
-    ? 'No pending QA with that Task ID.'
-    : 'No pending QA right now.';
-  pendingEmpty.hidden = pending.length > 0;
-}
-
-function buildHistoryRow(record) {
-  const row = document.createElement('tr');
-  row.dataset.id = record.id;
-
-  const taskId = document.createElement('td');
-  taskId.className = 'qa-nowrap';
-  const value = document.createElement('span');
-  value.className = 'myqa-task-id';
-  value.textContent = record.taskId;
-  taskId.append(value);
-
-  const owner = document.createElement('td');
-  owner.textContent = fieldOrDash(record.ownerFullName);
-
-  const closed = document.createElement('td');
-  closed.className = 'qa-nowrap';
-  closed.textContent = formatDate(record.closedAt);
-
-  const status = document.createElement('td');
-  status.textContent = fieldOrDash(record.qaStatus);
-
-  const action = document.createElement('td');
-  action.className = 'qa-nowrap';
-  const actions = document.createElement('div');
-  actions.className = 'qa-actions';
-  action.append(actions);
-  actions.append(actionButton('Ver', 'view'));
-
-  row.append(taskId, owner, closed, status, action);
-  return row;
-}
-
-function renderHistory() {
-  historyRows.replaceChildren(...history.map(buildHistoryRow));
-  historyEmpty.textContent = historyQuery
-    ? 'No closed QA with that Task ID.'
-    : 'The QAs you close will appear here.';
-  historyEmpty.hidden = history.length > 0;
-}
-
-async function loadPending(taskId = pendingQuery) {
-  const query = String(taskId ?? '').trim();
-  const suffix = query ? `?taskId=${encodeURIComponent(query)}` : '';
-  const result = await api('GET', `${API}${suffix}`);
-  if (!result) return;
-  if (!result.ok) {
-    fail(result);
-    return;
-  }
-  pendingQuery = query;
-  pending = result.body?.records ?? [];
-  renderPending();
-}
-
-async function loadHistory(taskId = historyQuery) {
-  const query = String(taskId ?? '').trim();
-  const suffix = query ? `?taskId=${encodeURIComponent(query)}` : '';
-  const result = await api('GET', `${API}/history${suffix}`);
-  if (!result) return;
-  if (!result.ok) {
-    fail(result);
-    return;
-  }
-  historyQuery = query;
-  history = result.body?.records ?? [];
-  renderHistory();
-}
-
 // ── Events ─────────────────────────────────────────────────────────────
-
-pendingRows.addEventListener('click', (event) => {
-  const button = event.target.closest('button[data-action="take"]');
-  if (!button) return;
-  const row = button.closest('tr');
-  const record = pending.find((entry) => entry.id === row?.dataset.id);
-  if (record) takeOrReview(record);
-});
-
-historyRows.addEventListener('click', (event) => {
-  const button = event.target.closest('button[data-action="view"]');
-  if (!button) return;
-  const row = button.closest('tr');
-  const record = history.find((entry) => entry.id === row?.dataset.id);
-  if (record) openClosed(record);
-});
 
 // D26: one button per finding turns it into an N/A (and back), revealing
 // the optional explanation (D27).
@@ -814,50 +498,57 @@ commentInput.addEventListener('input', () => {
 saveButton.addEventListener('click', saveProgress);
 closeButton.addEventListener('click', closeQa);
 reviewBack.addEventListener('click', () => {
-  reviewSection.hidden = true;
-  current = null;
-  clearFeedback();
+  window.location.href = mode === 'view' ? SHADOW_PAGES.history : SHADOW_PAGES.queue;
 });
 
-pendingSearchButton.addEventListener('click', () => {
-  clearFeedback();
-  loadPending(pendingSearch.value);
-});
-pendingClearButton.addEventListener('click', () => {
-  clearFeedback();
-  pendingSearch.value = '';
-  loadPending('');
-});
-pendingRefreshButton.addEventListener('click', () => {
-  clearFeedback();
-  loadPending(pendingSearch.value);
-});
-pendingSearch.addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter') return;
-  event.preventDefault();
-  clearFeedback();
-  loadPending(pendingSearch.value);
-});
+// ── Loading the QA of the URL ──────────────────────────────────────────
+// No new endpoint (Fase 6b): an open QA comes from the queue, which already
+// carries this Shadow's draft; a closed one from the history. Anything else
+// is not this Shadow's to review.
+async function findRecord(id, path) {
+  const result = await api('GET', path);
+  if (!result) return { done: true };
+  if (!result.ok) {
+    fail(result);
+    return { done: true };
+  }
+  return { record: (result.body?.records ?? []).find((entry) => entry.id === id) };
+}
 
-historySearchButton.addEventListener('click', () => {
-  clearFeedback();
-  loadHistory(historySearch.value);
-});
-historyClearButton.addEventListener('click', () => {
-  clearFeedback();
-  historySearch.value = '';
-  loadHistory('');
-});
-historyRefreshButton.addEventListener('click', () => {
-  clearFeedback();
-  loadHistory(historySearch.value);
-});
-historySearch.addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter') return;
-  event.preventDefault();
-  clearFeedback();
-  loadHistory(historySearch.value);
-});
+function showNotFound(message) {
+  reviewSection.hidden = false;
+  reviewTitle.textContent = 'QA not available';
+  reviewBack.textContent = 'Back to the queue';
+  for (const element of reviewSection.querySelectorAll('.myqa-view__block, #sh-review-actions')) {
+    element.hidden = true;
+  }
+  showError(message);
+}
 
-loadPending();
-loadHistory();
+async function loadFromUrl() {
+  const id = new URLSearchParams(window.location.search).get('id');
+  if (!id) {
+    showNotFound('No QA was chosen. Pick one from the queue.');
+    return;
+  }
+  const open = await findRecord(id, API);
+  if (open.done) return;
+  if (open.record) {
+    if (!open.record.reviewerId) {
+      showNotFound('Take this QA from the queue before reviewing it.');
+      return;
+    }
+    openReview(open.record);
+    return;
+  }
+  const closed = await findRecord(id, `${API}/history`);
+  if (closed.done) return;
+  if (closed.record) {
+    openClosed(closed.record);
+    return;
+  }
+  showNotFound('This QA is not in your queue or your history.');
+}
+
+loadFromUrl();
+

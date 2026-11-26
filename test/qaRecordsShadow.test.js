@@ -302,19 +302,28 @@ test('/shadow.html and /shadow.js are qa_shadow-only: 302 anonymous, 403 for eve
   assert.equal(asShadow.status, 200);
   assert.match(await asShadow.text(), /QA Shadow/);
 
-  // The script of that page is gated exactly like the page: without the
-  // role it is a page asset, so it never ships to another role (F5).
-  const scriptAnonymous = await getPage(base, '/shadow.js', null);
-  assert.equal(scriptAnonymous.status, 302);
-  assert.equal(scriptAnonymous.headers.get('location'), '/login.html');
+  // Fase 6b (D36): the Shadow area is three pages (Queue, Review, History)
+  // plus their scripts and the shared module. Every one of them is gated
+  // exactly like the page: it never ships to another role.
+  const shadowFiles = [
+    '/shadow-review.html',
+    '/shadow-history.html',
+    '/shadow-common.js',
+    '/shadow-queue.js',
+    '/shadow-review.js',
+    '/shadow-history.js',
+  ];
+  for (const file of shadowFiles) {
+    const anon = await getPage(base, file, null);
+    assert.equal(anon.status, 302, `${file} anonymous`);
+    assert.equal(anon.headers.get('location'), '/login.html');
+    assert.equal((await getPage(base, file, engineerCookie)).status, 403, `${file} as qa_engineer`);
+    assert.equal((await getPage(base, file, adminCookie)).status, 403, `${file} as admin`);
+    assert.equal((await getPage(base, file, shadowCookie)).status, 200, `${file} as qa_shadow`);
+  }
 
-  const scriptEngineer = await getPage(base, '/shadow.js', engineerCookie);
-  assert.equal(scriptEngineer.status, 403, 'a qa_engineer must not read /shadow.js');
-  const scriptAdmin = await getPage(base, '/shadow.js', adminCookie);
-  assert.equal(scriptAdmin.status, 403);
-
-  const scriptShadow = await getPage(base, '/shadow.js', shadowCookie);
-  assert.equal(scriptShadow.status, 200);
+  // The old single script is gone: its code now lives in the files above.
+  assert.equal((await getPage(base, '/shadow.js', shadowCookie)).status, 404);
 
   // The rest of the tool is untouched by the new gate.
   const index = await getPage(base, '/index.html', engineerCookie);

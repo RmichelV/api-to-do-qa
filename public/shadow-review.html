@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QA Shadow · Review · QA API Tester</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!-- Main navigation (same markup on every protected page). Groups are
+         native <details> dropdowns; role-only groups ship hidden and
+         auth-bar.js reveals them from /api/auth/me. Hiding is only UX: the
+         server still guards every page (requireRole / requirePageRole). -->
+    <header class="topbar">
+      <div class="topbar__inner">
+        <a class="topbar__brand" href="/">
+          <span aria-hidden="true">🤖</span>
+          <span class="topbar__title">QA API Tester</span>
+        </a>
+
+        <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="app-nav" aria-label="Open navigation">☰</button>
+
+        <nav class="app-nav" id="app-nav" aria-label="Main">
+          <details class="nav-menu">
+            <summary class="nav-menu__trigger">QA</summary>
+            <div class="nav-menu__panel">
+              <a class="nav-menu__item" href="/">Run analysis<small>Check a dealer page</small></a>
+              <a class="nav-menu__item" href="/my-qa.html">My QA<small>Your saved QA this month</small></a>
+            </div>
+          </details>
+
+          <details class="nav-menu" data-roles="qa_shadow" hidden>
+            <summary class="nav-menu__trigger">Review</summary>
+            <div class="nav-menu__panel">
+              <a class="nav-menu__item" href="/shadow.html">Queue<small>Take a pending QA</small></a>
+              <a class="nav-menu__item" href="/shadow-history.html">History<small>QA you closed</small></a>
+            </div>
+          </details>
+
+          <details class="nav-menu" data-roles="admin" hidden>
+            <summary class="nav-menu__trigger">Admin</summary>
+            <div class="nav-menu__panel">
+              <a id="auth-users" class="nav-menu__item" href="/admin-users.html" hidden>Users<small>Accounts and roles</small></a>
+            </div>
+          </details>
+        </nav>
+        <details class="nav-menu nav-menu--user">
+          <summary class="nav-menu__trigger nav-menu__trigger--user">
+            <span id="auth-user-name" class="topbar__user">Account</span>
+          </summary>
+          <div class="nav-menu__panel nav-menu__panel--right">
+            <p class="nav-menu__meta" id="auth-user-role"></p>
+            <a id="auth-change-password" class="nav-menu__item" href="/change-password.html">Change password</a>
+            <button id="auth-logout" type="button" class="nav-menu__item nav-menu__item--danger">Logout</button>
+          </div>
+        </details>
+      </div>
+    </header>
+
+    <main class="admin-main">
+      <div class="admin-card">
+        <h1 class="auth-title">QA Shadow · Review</h1>
+        <p class="auth-subtitle">Answer the manual checklist, mark the findings that do not apply as N/A and close the QA.</p>
+
+        <p id="sh-error" class="auth-error" role="alert" hidden></p>
+        <p id="sh-success" class="auth-success" role="status" hidden></p>
+
+        <section class="admin-section" id="sh-review" aria-labelledby="sh-review-title">
+          <div class="admin-section__header">
+            <h2 id="sh-review-title" class="admin-subtitle">Review</h2>
+            <button type="button" id="sh-review-back" class="ctrl-btn ctrl-btn--reset">
+              Back to the queue
+            </button>
+          </div>
+          <p id="sh-review-url" class="admin-note"></p>
+          <p id="sh-review-owner" class="admin-note"></p>
+          <p id="sh-review-closed" class="admin-note" hidden></p>
+
+          <section class="myqa-view__block" aria-labelledby="sh-review-note-title">
+            <h3 id="sh-review-note-title" class="admin-subtitle">Note for the QA Shadow</h3>
+            <p id="sh-review-note" class="myqa-view__note"></p>
+          </section>
+
+          <section class="myqa-view__block" aria-labelledby="sh-review-summary-title">
+            <h3 id="sh-review-summary-title" class="admin-subtitle">Tool summary</h3>
+            <p class="admin-note">
+              Mark a finding as N/A when it does not apply: it leaves the status, the comment and the counts. Adding a reason is optional.
+            </p>
+            <div id="sh-review-summary"></div>
+          </section>
+
+          <section class="myqa-view__block" aria-labelledby="sh-review-checklist-title">
+            <h3 id="sh-review-checklist-title" class="admin-subtitle">Manual checklist</h3>
+            <div class="admin-table-wrap">
+              <table class="admin-table qa-checklist">
+                <thead>
+                  <tr>
+                    <th scope="col">Item</th>
+                    <th scope="col">Result</th>
+                    <th scope="col">Device</th>
+                  </tr>
+                </thead>
+                <tbody id="sh-review-checklist"></tbody>
+              </table>
+            </div>
+            <p class="admin-note">
+              Answer every item before closing the QA. For each Bug, pick where it happens: M (mobile), D (desktop) or M/D (both).
+            </p>
+          </section>
+
+          <section class="myqa-view__block" aria-labelledby="sh-review-status-title">
+            <h3 id="sh-review-status-title" class="admin-subtitle">QA Status and QA Comment</h3>
+            <p class="admin-note">
+              Generated from the bug criteria as you answer. Edit them before closing if your criterion differs.
+            </p>
+            <div class="input-group">
+              <label for="sh-status">QA Status</label>
+              <input type="text" id="sh-status" autocomplete="off" />
+            </div>
+            <div class="input-group">
+              <label for="sh-comment">QA Comment</label>
+              <textarea id="sh-comment" placeholder="Leave it empty to keep the generated comment."></textarea>
+            </div>
+          </section>
+
+          <div class="admin-row" id="sh-review-actions">
+            <button type="button" id="sh-save" class="ctrl-btn ctrl-btn--todo">
+              Guardar avance
+            </button>
+            <button type="button" id="sh-close" class="ctrl-btn ctrl-btn--pdf">Cerrar QA</button>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script src="auth-bar.js" defer></script>
+    <script src="qa-view.js" defer></script>
+    <script src="shadow-common.js" defer></script>
+    <script src="shadow-review.js" defer></script>
+  </body>
+</html>

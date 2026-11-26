@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QA Shadow · History · QA API Tester</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!-- Main navigation (same markup on every protected page). Groups are
+         native <details> dropdowns; role-only groups ship hidden and
+         auth-bar.js reveals them from /api/auth/me. Hiding is only UX: the
+         server still guards every page (requireRole / requirePageRole). -->
+    <header class="topbar">
+      <div class="topbar__inner">
+        <a class="topbar__brand" href="/">
+          <span aria-hidden="true">🤖</span>
+          <span class="topbar__title">QA API Tester</span>
+        </a>
+
+        <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="app-nav" aria-label="Open navigation">☰</button>
+
+        <nav class="app-nav" id="app-nav" aria-label="Main">
+          <details class="nav-menu">
+            <summary class="nav-menu__trigger">QA</summary>
+            <div class="nav-menu__panel">
+              <a class="nav-menu__item" href="/">Run analysis<small>Check a dealer page</small></a>
+              <a class="nav-menu__item" href="/my-qa.html">My QA<small>Your saved QA this month</small></a>
+            </div>
+          </details>
+
+          <details class="nav-menu" data-roles="qa_shadow" hidden>
+            <summary class="nav-menu__trigger">Review</summary>
+            <div class="nav-menu__panel">
+              <a class="nav-menu__item" href="/shadow.html">Queue<small>Take a pending QA</small></a>
+              <a class="nav-menu__item" href="/shadow-history.html">History<small>QA you closed</small></a>
+            </div>
+          </details>
+
+          <details class="nav-menu" data-roles="admin" hidden>
+            <summary class="nav-menu__trigger">Admin</summary>
+            <div class="nav-menu__panel">
+              <a id="auth-users" class="nav-menu__item" href="/admin-users.html" hidden>Users<small>Accounts and roles</small></a>
+            </div>
+          </details>
+        </nav>
+        <details class="nav-menu nav-menu--user">
+          <summary class="nav-menu__trigger nav-menu__trigger--user">
+            <span id="auth-user-name" class="topbar__user">Account</span>
+          </summary>
+          <div class="nav-menu__panel nav-menu__panel--right">
+            <p class="nav-menu__meta" id="auth-user-role"></p>
+            <a id="auth-change-password" class="nav-menu__item" href="/change-password.html">Change password</a>
+            <button id="auth-logout" type="button" class="nav-menu__item nav-menu__item--danger">Logout</button>
+          </div>
+        </details>
+      </div>
+    </header>
+
+    <main class="admin-main">
+      <div class="admin-card">
+        <h1 class="auth-title">QA Shadow · History</h1>
+        <p class="auth-subtitle">The QA you closed. Open one to see it read-only.</p>
+
+        <p id="sh-error" class="auth-error" role="alert" hidden></p>
+        <p id="sh-success" class="auth-success" role="status" hidden></p>
+
+        <section class="admin-section" aria-labelledby="sh-history-title">
+          <div class="admin-section__header">
+            <h2 id="sh-history-title" class="admin-subtitle">My review history</h2>
+            <button type="button" id="sh-history-refresh" class="ctrl-btn ctrl-btn--link">
+              Refresh
+            </button>
+          </div>
+          <div class="admin-row">
+            <div class="input-group">
+              <label for="sh-history-search">Search by Task ID</label>
+              <input type="text" id="sh-history-search" autocomplete="off" placeholder="D-147856" />
+            </div>
+            <button type="button" id="sh-history-search-btn" class="ctrl-btn ctrl-btn--link">
+              Search
+            </button>
+            <button type="button" id="sh-history-clear-btn" class="ctrl-btn ctrl-btn--reset">
+              Clear
+            </button>
+          </div>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th scope="col">Task ID</th>
+                  <th scope="col">Owner</th>
+                  <th scope="col">Closed</th>
+                  <th scope="col">QA Status</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody id="sh-history-rows"></tbody>
+            </table>
+          </div>
+          <p id="sh-history-empty" class="admin-empty" hidden>
+            The QAs you close will appear here.
+          </p>
+        </section>
+      </div>
+    </main>
+
+    <script src="auth-bar.js" defer></script>
+    <script src="qa-view.js" defer></script>
+    <script src="shadow-common.js" defer></script>
+    <script src="shadow-history.js" defer></script>
+  </body>
+</html>

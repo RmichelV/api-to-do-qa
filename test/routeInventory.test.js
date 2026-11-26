@@ -267,7 +267,10 @@ test('static files in public/ redirect anonymous visitors and serve with a sessi
   const adminOnly = new Set(['admin-users.html', 'admin-users.js']);
   // PLAN F4/F5: same rule for the Shadow screen, with the qa_shadow role
   // (D6) — page and script together.
-  const shadowOnly = new Set(['shadow.html', 'shadow.js']);
+  const shadowOnly = new Set([
+    'shadow.html', 'shadow-review.html', 'shadow-history.html',
+    'shadow-common.js', 'shadow-queue.js', 'shadow-review.js', 'shadow-history.js',
+  ]);
 
   for (const file of files) {
     const anon = await fetch(`${base}/${file}`, { redirect: 'manual' });

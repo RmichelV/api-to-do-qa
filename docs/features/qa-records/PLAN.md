@@ -59,6 +59,11 @@ Respuestas de la usuaria del 2026-11-10 a las dudas pendientes:
   7. **QA Completed By**: el nombre del Shadow que lo cerró.
   8. **QA Status**: Passed, Opportunity, Failed, Critical o el conteo de D21.
   Se quitan de la planilla original: **Type** (siempre es "Landing Page"), **QA Link** (D2), **QA Fix Comment** y **Follow Up** (la app no guarda esos datos). Fechas en hora de Bolivia (D13).
+- **D36. Una página por función** (2026-11-26, pedido de la usuaria: "separando sus funcionalidades actuales en páginas independientes en lugar de tenerlas todas concentradas en una misma pantalla"; "El objetivo es separar las vistas y mejorar la experiencia de uso, no cambiar el funcionamiento de QA Shadow"). Se aplica primero al Shadow (Fase 6b) y es la convención para las fases que siguen:
+  - cada función tiene su propia página (`public/<area>-<vista>.html`) con su propio script y su entrada en el menú de la barra;
+  - la lógica que comparten varias páginas vive en un módulo común (`qa-view.js`, `shadow-common.js`), nunca copiada;
+  - cada página o script con rol se agrega a `requirePageRole` en `src/app.js` y al test de inventario (`test/routeInventory.test.js`);
+  - separar vistas no cambia API, permisos ni datos.
 - **D32. Resumen legible para el Shadow** (2026-11-10, sobre F2): "TIENES QUE PONER EL RESULTADO QUE DA CADA SECCION POR LO MENOS EL RESUMEN Y EN LOS LINKS TIENE QUE MOSTRAR LOS FAILED SI NO EL SHADOW NO SABRA CUAL ES EL PROBLEMA SI GUARDAMOS INFO TAN AMBIGUA OBVIO NO TIENE QUE SER MUY EXPLICITO". Cada check guarda la misma línea de resultado que muestra su panel y el detalle de lo que falló (en links, cada link que falló con su código), cada hallazgo con su ID de bug y dispositivo.
 - **D20. Comentario: una línea por bug** con el formato `Dispositivo / Tipo / Severidad / Descripción`. Ejemplos literales de la usuaria: "M/D / Styling / Failed / Croppe Images" y "M/D / Instructions / Critical / The instructions was not followed as requested". `M/D` = mobile y desktop. Si hay más de un bug, se registra cada uno. El QA Shadow puede editar el comentario. El tipo de cada bug está en la columna **Type** de `BUGS.md` (agregada por Claude Code con criterio propio, a pedido de la usuaria): Styling, Images, Links, Anchors, H1, Inventory, SEO, Forms, Copy, Instructions.
 - **D7. Tabla de criterios (cargada en `BUGS.md`; regla del status en D21 y formato del comentario en D20):** los bugs manuales junto con los automáticos dan el estado final (Passed, Opportunity, Failed, Critical). La tabla de criterios se usa al cerrar el QA para categorizar el estado **y para generar el comentario**.
@@ -405,11 +410,55 @@ Consecuencia para F1: el resumen (D3) guarda cada hallazgo de la herramienta **c
 
 ---
 
+## Fase 6b: Separar las vistas del QA Shadow
+
+**Objetivo (D36):** que la Queue, la revisión y el historial del Shadow tengan cada uno su propia página y se naveguen desde el menú existente, **sin cambiar el funcionamiento**: tomar, revisar, guardar avance, N/A, cerrar, API, permisos y datos quedan igual.
+
+**Estado actual:** `public/shadow.html` + `public/shadow.js` (~900 líneas) concentran la cola, el formulario de revisión (se abre debajo de la cola) y el historial. La API ya está separada por función, así que esta fase **no toca el servidor** salvo la lista de páginas protegidas.
+
+**Páginas:**
+
+| Página | Contenido | Se llega desde |
+|---|---|---|
+| `/shadow.html` — **Queue** | pendientes, búsqueda por Task ID, "Tomar" / "Revisar" | Review › Queue |
+| `/shadow-review.html?id=<uuid>` — **Review** | formulario completo: nota, resumen con N/A, checklist, status y comentario, "Guardar avance", "Cerrar QA"; en modo lectura para un QA cerrado | la Queue ("Tomar" / "Revisar") o el History ("Ver") |
+| `/shadow-history.html` — **History** | QA cerrados por el Shadow, búsqueda, "Ver"; aquí va el CSV del Shadow de F7 | Review › History |
+
+**Archivos:**
+- `public/shadow.html` (queda solo la Queue), `public/shadow-review.html`, `public/shadow-history.html`
+- `public/shadow-common.js` (API, mensajes, fechas, copia local del catálogo y previsualización D8), `public/shadow-queue.js`, `public/shadow-review.js`, `public/shadow-history.js`; `public/shadow.js` se reparte entre estos archivos y desaparece
+- `src/app.js` (las páginas y scripts nuevos en `requirePageRole('qa_shadow', …)`)
+- menú **Review** de las páginas con la barra (Queue, History)
+- `test/routeInventory.test.js`, `test/qaRecordsShadow.test.js`
+
+**Tareas:**
+- [x] Mover el código existente sin reescribirlo: lo compartido a `shadow-common.js` y cada vista a su script. Se sigue usando `qa-view.js`.
+- [x] "Tomar" y "Revisar" llevan a `shadow-review.html?id=…`; "Ver" del History abre la misma página en modo lectura.
+- [x] La página Review carga el QA con las rutas actuales: si está abierto, desde la Queue (`GET /api/qa-records`, que ya trae el borrador del Shadow); si está cerrado, desde el History. Si el `id` no está en ninguna de las dos → mensaje y enlace a la Queue.
+- [x] Al cerrar el QA → ir al History con un mensaje de "QA cerrado". "Volver" regresa a la Queue.
+- [x] Las páginas y scripts nuevos quedan bajo `requirePageRole('qa_shadow', …)`: 302 anónimo, 403 para otros roles, 200 para el Shadow.
+- [x] Menú Review: Queue → `/shadow.html`, History → `/shadow-history.html`; la página actual queda marcada.
+
+**Criterios de aceptación:**
+- Todo lo que hacía `shadow.html` sigue funcionando igual, repartido en las tres páginas.
+- Ningún endpoint, permiso ni dato cambia; los tests de F5 pasan sin tocar su lógica.
+- El test de inventario exige la guarda `qa_shadow` en cada página y script nuevo.
+
+> Hecho el 2026-11-26 por Claude Code. `shadow.js` se repartió moviendo el código tal cual en `shadow-common.js` (API, mensajes, fechas, catálogo, helpers y `SHADOW_PAGES`), `shadow-queue.js`, `shadow-review.js` y `shadow-history.js`; solo cambiaron las uniones entre páginas (navegar en vez de abrir el formulario debajo de la cola). El mensaje de "QA cerrado" viaja en la URL del History (`?closed=<Task ID>&status=…`) y se limpia al mostrarlo. Sin cambios de API. Test de la guarda actualizado (RED → GREEN) para las 3 páginas y 4 scripts, y `/shadow.js` responde 404. Suite 182/182.
+
+**Prueba manual:**
+1. Review › Queue → "Tomar" un QA → abre la página Review con ese QA.
+2. Guardar avance, recargar la página → el borrador sigue ahí.
+3. Cerrar el QA → abre el History con el mensaje y el QA en la lista; "Ver" lo muestra en modo lectura.
+4. Como `qa_engineer`, abrir las tres URLs → 403.
+
+---
+
 ## Fase 7: Descargas CSV
 
 **Objetivo:** el resumen mensual para Admin y los QA cerrados para el Shadow (paso 8).
 
-**Archivos:** `src/services/qaRecordService.js`, `src/controllers/qaRecordController.js`, `src/routes/qaRecordRoutes.js`, `public/admin-users.html` o una pantalla de Admin, `public/shadow.js`, `test/qaRecordsCsv.test.js`.
+**Archivos:** `src/services/qaRecordService.js`, `src/controllers/qaRecordController.js`, `src/routes/qaRecordRoutes.js`, `public/admin-qa.html` + `public/admin-qa.js` (página propia, D36, en el menú Admin como "All QA"), `public/shadow-history.html` / `shadow-history.js` (CSV del Shadow, después de la Fase 6b), `test/qaRecordsCsv.test.js`.
 
 **Tareas:**
 - [ ] **Vista del Admin, solo lectura:** lista completa de QA, sin editar, reabrir ni cambiar Task IDs (D17).
@@ -468,10 +517,11 @@ Consecuencia para F1: el resumen (D3) guarda cada hallazgo de la herramienta **c
 | F4 Rol QA Shadow | completada 2026-11-16: migración 006 (ENUM con `qa_shadow`, sin DROP), `USER_ROLES` y selector de rol, `requirePageRole` para `shadow.html`, guarda `requireRole('qa_shadow')` para F5, D9 en la misma transacción; RED → GREEN, `npm run migrate` no-op al repetir, suite 159/159 | — (sin commit, a pedido) |
 | F5 Vista Shadow y cierre | **completada 2026-11-21** (servidor + pantalla): 5 rutas con `requireRole('qa_shadow')`, cola/historial/búsqueda, `take`/`review`/`close` atómicos, catálogo `qaBugCatalog.js` (D7/D20/D21/D25), D8, D24, D34 y guarda de `updateTaskId`; D26/D27 (N/A opcional sobre hallazgos de la herramienta con explicación opcional, persistido en `_na` dentro del `checklist`, sin migración); pantalla `shadow.html`/`shadow.js` con cola, formulario, previsualización D8 e historial en modo lectura, y `/shadow.js` bajo el mismo gate; 16 tests en `qaRecordsShadow.test.js` (RED → GREEN), suite 175/175; decisiones anotadas arriba. **Falta solo la prueba manual** de esta fase | — (sin commit, a pedido) |
 | F6 Resultado y PDF para el Engineer | **completada 2026-11-26**: `GET /api/qa-records/:id` solo para el owner con los campos de revisión gated por `closed_at` (D10) y `checklistNames` del catálogo del servidor; diálogo "Ver" con QA Status, QA Comment, checklist manual y marcas N/A, más el botón **Download PDF** (html2pdf, solo QA cerrado, D2); 5 tests nuevos en `qaRecordsApi.test.js` (RED → GREEN), suite 182/182; decisiones anotadas arriba. **Falta solo la prueba manual** de esta fase | — (sin commit, a pedido) |
+| F6b Separar vistas del Shadow | completada 2026-11-26: Queue, Review e History en páginas propias, 3 scripts + `shadow-common.js`, guarda `qa_shadow` en las 7 rutas estáticas, menú Review con Queue/History; suite 182/182. **Falta la prueba manual** | — (sin commit, a pedido) |
 | F7 Vista Admin y CSV | pendiente; columnas definidas (D35) | — |
 | F8 Borrado mensual | pendiente; decidido (D4) | — |
 
-Orden sugerido: F1 a F6 completadas (F5 y F6 sin commit, a pedido; falta la prueba manual de ambas); sigue F7.
+Orden sugerido: F1 a F6b completadas (F6b sin commit; falta su prueba manual); sigue F7 y después F8.
 
 ## Dudas
 
