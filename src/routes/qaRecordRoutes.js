@@ -16,6 +16,8 @@ import { Router } from 'express';
 import { createQaRecordService } from '../services/qaRecordService.js';
 import { createQaRecordController } from '../controllers/qaRecordController.js';
 import { requireRole } from '../middleware/requireRole.js';
+import { createQaExportService } from '../services/qaExportService.js';
+import { createQaExportController } from '../controllers/qaExportController.js';
 
 export default function qaRecordRoutes({ pool }) {
   const router = Router();
@@ -23,6 +25,14 @@ export default function qaRecordRoutes({ pool }) {
     service: createQaRecordService({ pool }),
   });
   const shadowOnly = requireRole('qa_shadow');
+  const adminOnly = requireRole('admin');
+  const exports = createQaExportController({ service: createQaExportService({ pool }) });
+
+  // F7 (D16, D17, D35): the Admin's read-only month list and CSV, and the
+  // Shadow's CSV of the QA they closed. Registered before every /:id route.
+  router.get('/admin', adminOnly, (req, res, next) => exports.adminList(req, res).catch(next));
+  router.get('/admin/export.csv', adminOnly, (req, res, next) => exports.adminCsv(req, res).catch(next));
+  router.get('/history/export.csv', shadowOnly, (req, res, next) => exports.shadowCsv(req, res).catch(next));
 
   // F5 (D14): the review queue and its Task ID search.
   router.get('/', shadowOnly, (req, res, next) => controller.listPending(req, res).catch(next));

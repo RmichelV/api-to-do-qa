@@ -1807,3 +1807,33 @@ test('F5: the queue returns the reviewer\'s saved draft so the form refills afte
     assert.ok(!(field in free), `a free QA must not carry ${field}`);
   }
 });
+
+// The Shadow's History says whose QA each row is, like the Queue does.
+test('F5: the history carries the owner name of each closed QA', { skip: skipReason }, async (t) => {
+  const { base, pool } = await startApp(t);
+  const engineerId = await seedUser(pool, {
+    email: 'f5-owner-engineer@example.com',
+    password: 'f5 owner password 1',
+    fullName: 'Nicole Gongora',
+  });
+  const shadowId = await seedUser(pool, {
+    email: 'f5-owner-shadow@example.com',
+    password: 'f5 owner password 1',
+    role: 'qa_shadow',
+  });
+  await seedRecord(pool, {
+    taskId: 'D-537001',
+    ownerId: engineerId,
+    reviewerId: shadowId,
+    closedAt: new Date(),
+    closedBy: shadowId,
+    qaStatus: 'Passed',
+  });
+
+  const cookie = await loginAs(base, 'f5-owner-shadow@example.com', 'f5 owner password 1');
+  const response = await request(base, 'GET', '/api/qa-records/history', undefined, cookieHeader(cookie));
+  assert.equal(response.status, 200);
+  const { records } = await response.json();
+  assert.equal(records.length, 1);
+  assert.equal(records[0].ownerFullName, 'Nicole Gongora');
+});

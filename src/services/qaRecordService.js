@@ -456,7 +456,8 @@ export function toShadowShape(record) {
 // to save/close. Never served to the owner before the closure (D10, F6).
 export function toShadowReviewShape(record) {
   return {
-    ...toQaRecordShape(record),
+    // The Shadow shape, so the History also says whose QA it is.
+    ...toShadowShape(record),
     checklist: record.checklist ?? null,
     qaStatus: record.qa_status ?? null,
     qaComment: record.qa_comment ?? null,

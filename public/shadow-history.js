@@ -105,5 +105,26 @@ function showClosedNotice() {
   window.history.replaceState(null, '', SHADOW_PAGES.history);
 }
 
+// PLAN F7: the CSV of the QA this Shadow closed, for one day or a range.
+// Both dates default to today in Bolivia; the server validates them.
+const csvFrom = document.getElementById('sh-csv-from');
+const csvTo = document.getElementById('sh-csv-to');
+const csvDownload = document.getElementById('sh-csv-download');
+
+function updateCsvLink() {
+  const from = csvFrom.value;
+  const to = csvTo.value || from;
+  const params = new URLSearchParams({ from, to });
+  csvDownload.href = `${API}/history/export.csv?${params}`;
+  csvDownload.setAttribute('download', `qa-shadow-${from}_${to}.csv`);
+}
+
+const todayInBolivia = new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString().slice(0, 10);
+csvFrom.value = todayInBolivia;
+csvTo.value = todayInBolivia;
+csvFrom.addEventListener('change', updateCsvLink);
+csvTo.addEventListener('change', updateCsvLink);
+updateCsvLink();
+
 showClosedNotice();
 loadHistory();

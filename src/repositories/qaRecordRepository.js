@@ -358,3 +358,45 @@ export async function listDraftBugDevices(pool, reviewerId) {
   }
   return devices;
 }
+
+// PLAN F7 — rows for the Admin list and the two CSVs (D35): each QA with
+// the owner's email and the name of whoever closed it. Every filter is
+// optional and applied as given ([from, to) ranges); the service builds
+// them in Bolivia time (D13).
+//  - createdFrom/createdTo: the Admin's month, by save date, oldest first;
+//  - closedBy + closedFrom/closedTo: the Shadow's closed QA, by close date.
+export async function listForExport(pool, { createdFrom, createdTo, closedBy, closedFrom, closedTo } = {}) {
+  const where = [];
+  const params = [];
+  if (createdFrom !== undefined) {
+    where.push('r.created_at >= ?');
+    params.push(createdFrom);
+  }
+  if (createdTo !== undefined) {
+    where.push('r.created_at < ?');
+    params.push(createdTo);
+  }
+  if (closedBy !== undefined) {
+    where.push('r.closed_by = ? AND r.closed_at IS NOT NULL');
+    params.push(closedBy);
+  }
+  if (closedFrom !== undefined) {
+    where.push('r.closed_at >= ?');
+    params.push(closedFrom);
+  }
+  if (closedTo !== undefined) {
+    where.push('r.closed_at < ?');
+    params.push(closedTo);
+  }
+  const order = closedBy !== undefined ? 'r.closed_at ASC, r.id ASC' : 'r.created_at ASC, r.id ASC';
+  const [rows] = await pool.execute(
+    'SELECT r.id, r.task_id, r.page_url, r.created_at, r.closed_at, r.qa_comment, r.qa_status, ' +
+      'owner.email AS owner_email, owner.full_name AS owner_full_name, closer.full_name AS closed_by_name ' +
+      'FROM qa_records r ' +
+      'INNER JOIN users owner ON owner.id = r.owner_id ' +
+      'LEFT JOIN users closer ON closer.id = r.closed_by ' +
+      `${where.length > 0 ? `WHERE ${where.join(' AND ')} ` : ''}ORDER BY ${order}`,
+    params
+  );
+  return rows;
+}

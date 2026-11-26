@@ -393,6 +393,8 @@ body.auth-body {
 .admin-card input[type="email"],
 .admin-card input[type="password"],
 .admin-card input[type="text"],
+.admin-card input[type="month"],
+.admin-card input[type="date"],
 .admin-card select {
   width: 100%;
   padding: 0.6rem 0.8rem;
@@ -409,6 +411,8 @@ body.auth-body {
 .admin-card input[type="email"]:focus,
 .admin-card input[type="password"]:focus,
 .admin-card input[type="text"]:focus,
+.admin-card input[type="month"]:focus,
+.admin-card input[type="date"]:focus,
 .admin-card select:focus {
   border-color: #2563eb;
   background: #fff;
@@ -547,6 +551,31 @@ body.auth-body {
 .qa-seg input[value="n/a"]:checked + span { background: #6b7280; }
 .qa-seg--device span { padding: 0.3rem 0.55rem; }
 .qa-device-hint { font-size: 0.75rem; color: #9ca3af; }
+
+/* All QA (Admin): fixed columns, one line per cell, long text cut with an
+   ellipsis (full text in the tooltip). On a narrow screen the table scrolls
+   sideways inside .admin-table-wrap instead of crushing its columns. */
+.qa-admin-table { table-layout: fixed; min-width: 62rem; }
+.qa-admin-table th,
+.qa-admin-table td {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  vertical-align: middle;
+}
+.qa-admin-table .qa-col-id { width: 7.5rem; }
+.qa-admin-table .qa-col-owner { width: 11rem; }
+.qa-admin-table .qa-col-date { width: 8.5rem; }
+.qa-admin-table .qa-col-person { width: 9.5rem; }
+.qa-admin-table .qa-col-status { width: 12rem; }
+.qa-admin-table .qa-url { display: block; max-width: 100%; }
+.qa-admin-table .qa-nowrap { width: auto; }
+
+/* A row of filter fields with its buttons aligned to the inputs, not the labels. */
+.admin-row.qa-filter-row { align-items: flex-end; margin-bottom: 0.75rem; }
+.qa-filter-row .input-group { margin-bottom: 0; }
+.qa-filter-row .ctrl-btn { height: 2.625rem; display: inline-flex; align-items: center; }
 
 /* Manual checklist: the item text takes the rest, Result and Device keep a
    fixed, readable width so the device buttons are never squeezed. */

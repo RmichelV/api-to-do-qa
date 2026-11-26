@@ -461,16 +461,25 @@ Consecuencia para F1: el resumen (D3) guarda cada hallazgo de la herramienta **c
 **Archivos:** `src/services/qaRecordService.js`, `src/controllers/qaRecordController.js`, `src/routes/qaRecordRoutes.js`, `public/admin-qa.html` + `public/admin-qa.js` (página propia, D36, en el menú Admin como "All QA"), `public/shadow-history.html` / `shadow-history.js` (CSV del Shadow, después de la Fase 6b), `test/qaRecordsCsv.test.js`.
 
 **Tareas:**
-- [ ] **Vista del Admin, solo lectura:** lista completa de QA, sin editar, reabrir ni cambiar Task IDs (D17).
-- [ ] `GET` CSV mensual, solo Admin, del mes indicado (en hora de Bolivia, D13); se puede bajar cuando quiera, también el mes en curso (D16).
-- [ ] `GET` CSV del Shadow: **solo los QA que él revisó y cerró**, por día o por rango.
-- [ ] Escapar comas, comillas y saltos de línea; proteger contra fórmulas en Excel (`=`, `+`, `-`, `@`).
+- [x] **Vista del Admin, solo lectura:** lista completa de QA, sin editar, reabrir ni cambiar Task IDs (D17).
+- [x] `GET` CSV mensual, solo Admin, del mes indicado (en hora de Bolivia, D13); se puede bajar cuando quiera, también el mes en curso (D16).
+- [x] `GET` CSV del Shadow: **solo los QA que él revisó y cerró**, por día o por rango.
+- [x] Escapar comas, comillas y saltos de línea; proteger contra fórmulas en Excel (`=`, `+`, `-`, `@`).
 - [x] Columnas definidas (D35): CMS Link, Filter Date, Date QA Completed, ID, Owner, QA Comment, QA Completed By, QA Status.
 
 **Criterios de aceptación:**
 - Un `qa_engineer` recibe 403 en el CSV de Admin.
 - El CSV del Shadow no incluye QA abiertos ni cerrados por otro Shadow.
 - El archivo abre bien en Excel con acentos (UTF-8).
+
+> Hecho el 2026-11-26 por Claude Code. Decisiones de implementación:
+> - **Rutas** (antes de todo `/:id`): `GET /api/qa-records/admin?month=YYYY-MM` (lista JSON, solo Admin), `GET /api/qa-records/admin/export.csv?month=YYYY-MM` (solo Admin) y `GET /api/qa-records/history/export.csv?from=YYYY-MM-DD&to=YYYY-MM-DD` (solo Shadow, ambos días inclusive; un solo día con `from = to`). Sin `month` / `from` toman el mes / el día actual de Bolivia. Formato inválido o `to` antes de `from` → 400.
+> - **Mes del Admin** por fecha de guardado (Filter Date); **rango del Shadow** por fecha de cierre y solo `closed_by` = el Shadow.
+> - **Fechas del CSV** en hora de Bolivia con el formato de la planilla del equipo: `MM/DD/YY`.
+> - **QA abierto en el CSV del Admin:** Date QA Completed, QA Comment y QA Completed By vacíos, y QA Status **"In progress"**, como en la planilla del equipo (supuesto: la app no tiene otro estado para un QA sin cerrar).
+> - **CSV:** UTF-8 con BOM, CRLF, comillas RFC 4180 y prefijo `'` en celdas que empiezan con `=`, `+`, `-`, `@`, tab o CR (`src/utils/csv.js`). Lógica en `src/services/qaExportService.js` + `src/controllers/qaExportController.js`, consulta `listForExport` en el repository.
+> - **Pantallas (D36):** `public/admin-qa.html` + `admin-qa.js` (mes, lista de solo lectura y "Download CSV"), protegidas con `requireAdminPage` y en el menú Admin como **All QA** en todas las páginas; en `shadow-history.html`, rango "Closed from / to" y "Download CSV".
+> - **Tests:** `test/qaRecordsCsv.test.js` (7, RED → GREEN): escapado y fórmulas, 401/403 del Admin, columnas y filas del mes con el borde de Bolivia, lista JSON y 400 de mes inválido, CSV del Shadow (rango, día, sin abiertos ni ajenos, 400), y la guarda de `admin-qa.*`. Suite 189/189.
 
 **Prueba manual:**
 1. Como Admin, descargar el CSV del mes y abrirlo en Excel.
@@ -518,10 +527,10 @@ Consecuencia para F1: el resumen (D3) guarda cada hallazgo de la herramienta **c
 | F5 Vista Shadow y cierre | **completada 2026-11-21** (servidor + pantalla): 5 rutas con `requireRole('qa_shadow')`, cola/historial/búsqueda, `take`/`review`/`close` atómicos, catálogo `qaBugCatalog.js` (D7/D20/D21/D25), D8, D24, D34 y guarda de `updateTaskId`; D26/D27 (N/A opcional sobre hallazgos de la herramienta con explicación opcional, persistido en `_na` dentro del `checklist`, sin migración); pantalla `shadow.html`/`shadow.js` con cola, formulario, previsualización D8 e historial en modo lectura, y `/shadow.js` bajo el mismo gate; 16 tests en `qaRecordsShadow.test.js` (RED → GREEN), suite 175/175; decisiones anotadas arriba. **Falta solo la prueba manual** de esta fase | — (sin commit, a pedido) |
 | F6 Resultado y PDF para el Engineer | **completada 2026-11-26**: `GET /api/qa-records/:id` solo para el owner con los campos de revisión gated por `closed_at` (D10) y `checklistNames` del catálogo del servidor; diálogo "Ver" con QA Status, QA Comment, checklist manual y marcas N/A, más el botón **Download PDF** (html2pdf, solo QA cerrado, D2); 5 tests nuevos en `qaRecordsApi.test.js` (RED → GREEN), suite 182/182; decisiones anotadas arriba. **Falta solo la prueba manual** de esta fase | — (sin commit, a pedido) |
 | F6b Separar vistas del Shadow | completada 2026-11-26: Queue, Review e History en páginas propias, 3 scripts + `shadow-common.js`, guarda `qa_shadow` en las 7 rutas estáticas, menú Review con Queue/History; suite 182/182. **Falta la prueba manual** | — (sin commit, a pedido) |
-| F7 Vista Admin y CSV | pendiente; columnas definidas (D35) | — |
+| F7 Vista Admin y CSV | completada 2026-11-26: lista "All QA" de solo lectura y CSV mensual del Admin, CSV del Shadow por día o rango en History, columnas D35, BOM y protección de fórmulas; 7 tests en `qaRecordsCsv.test.js`, suite 189/189. **Falta la prueba manual** | — (sin commit, a pedido) |
 | F8 Borrado mensual | pendiente; decidido (D4) | — |
 
-Orden sugerido: F1 a F6b completadas (F6b sin commit; falta su prueba manual); sigue F7 y después F8.
+Orden sugerido: F1 a F7 completadas (F7 sin commit; falta su prueba manual); sigue F8.
 
 ## Dudas
 

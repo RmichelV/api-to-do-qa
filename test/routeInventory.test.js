@@ -264,7 +264,7 @@ test('static files in public/ redirect anonymous visitors and serve with a sessi
   assert.ok(files.includes('index.html'));
 
   // Plan T9b: the admin screen is gated by the ROLE, not only by the session.
-  const adminOnly = new Set(['admin-users.html', 'admin-users.js']);
+  const adminOnly = new Set(['admin-users.html', 'admin-users.js', 'admin-qa.html', 'admin-qa.js']);
   // PLAN F4/F5: same rule for the Shadow screen, with the qa_shadow role
   // (D6) — page and script together.
   const shadowOnly = new Set([

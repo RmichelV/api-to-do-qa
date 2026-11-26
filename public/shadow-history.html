@@ -41,6 +41,7 @@
             <summary class="nav-menu__trigger">Admin</summary>
             <div class="nav-menu__panel">
               <a id="auth-users" class="nav-menu__item" href="/admin-users.html" hidden>Users<small>Accounts and roles</small></a>
+              <a class="nav-menu__item" href="/admin-qa.html">All QA<small>Month list and CSV</small></a>
             </div>
           </details>
         </nav>
@@ -83,6 +84,19 @@
             <button type="button" id="sh-history-clear-btn" class="ctrl-btn ctrl-btn--reset">
               Clear
             </button>
+          </div>
+          <!-- PLAN F7: CSV of the QA this Shadow closed, for one day or a range
+               (Bolivia time). Same columns as the Admin's CSV (D31, D35). -->
+          <div class="admin-row qa-filter-row">
+            <div class="input-group">
+              <label for="sh-csv-from">Closed from</label>
+              <input type="date" id="sh-csv-from" />
+            </div>
+            <div class="input-group">
+              <label for="sh-csv-to">to</label>
+              <input type="date" id="sh-csv-to" />
+            </div>
+            <a id="sh-csv-download" class="ctrl-btn ctrl-btn--pdf" href="/api/qa-records/history/export.csv">Download CSV</a>
           </div>
           <div class="admin-table-wrap">
             <table class="admin-table">

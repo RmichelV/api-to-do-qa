@@ -101,7 +101,7 @@ export function createApp({ config, pool }) {
   // is gated by the ROLE, not only by the session (§7.2, plan T9b): a
   // signed-in non-admin gets 403 even typing the URL, while every other file
   // in public/ stays behind requireAuth alone.
-  app.use(requireAdminPage(['/admin-users.html', '/admin-users.js']));
+  app.use(requireAdminPage(['/admin-users.html', '/admin-users.js', '/admin-qa.html', '/admin-qa.js']));
   // PLAN F4: the Shadow screen is qa_shadow-only (D6: the Admin assigns the
   // role weekly). Same shape as the admin gate — a session with any other
   // role answers 403 even typing the URL. Fase 6b (D36) splits the area into
