@@ -37,7 +37,7 @@ function buildHistoryRow(record) {
   const actions = document.createElement('div');
   actions.className = 'qa-actions';
   action.append(actions);
-  actions.append(actionButton('Ver', 'view'));
+  actions.append(actionButton('View', 'view'));
 
   row.append(taskId, owner, closed, status, action);
   return row;

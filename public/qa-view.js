@@ -199,17 +199,34 @@
     return fragment;
   }
 
+  // D37: the Shadow's optional screenshot link of a bug item. Only http(s)
+  // links become anchors; anything else is not shown.
+  function screenshotLink(url) {
+    const value = String(url ?? '');
+    if (!/^https?:\/\//i.test(value)) return null;
+    const link = document.createElement('a');
+    link.href = value;
+    link.target = '_blank';
+    link.rel = 'noreferrer noopener';
+    link.className = 'qa-shot-link';
+    link.title = value;
+    link.textContent = 'Screenshot ↗';
+    return link;
+  }
+
   // The manual checklist of a closed QA (D15/D19): one line per item — its
-  // id, its name and the stored state as a badge. `names` labels the ids
-  // and also gives the order to render them in (the server sends it in F0
-  // order); without it the stored order is kept and the `_na` key skipped.
+  // id, its name, the stored state as a badge and, for a bug, the optional
+  // screenshot link (D37). `names` labels the ids and also gives the order
+  // to render them in (the server sends it in F0 order); without it the
+  // stored order is kept and the reserved `_na` / `_shots` keys skipped.
   // Returns null when the record carries no checklist at all.
   function checklistList(checklist, names) {
     if (!isPlainObject(checklist)) return null;
     const labels =
       isPlainObject(names) && Object.keys(names).length > 0
         ? Object.keys(names)
-        : Object.keys(checklist).filter((key) => key !== NA_KEY);
+        : Object.keys(checklist).filter((key) => !key.startsWith('_'));
+    const shots = isPlainObject(checklist._shots) ? checklist._shots : {};
     const list = document.createElement('ul');
     list.className = 'myqa-findings';
     for (const itemId of labels) {
@@ -230,12 +247,15 @@
       badge.className = `admin-badge ${badgeClass}`;
       badge.textContent = label;
       entry.append(' ', badge);
+      const shot = Object.hasOwn(shots, itemId) ? screenshotLink(shots[itemId]) : null;
+      if (shot) entry.append(' ', shot);
       list.append(entry);
     }
     return list;
   }
 
   window.QaView = {
+    screenshotLink,
     checkLabel,
     statusLabel,
     statusOf,

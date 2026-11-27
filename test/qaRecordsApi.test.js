@@ -379,15 +379,18 @@ test('unknown fields and a missing pageUrl are rejected with 400', { skip: skipR
 
 // F2 acceptance: the record is created only by pressing the button, never by
 // running the tool — so index.html must post to the endpoint from exactly
-// one place, the save handler behind the "Guardar QA" button.
-test('index.html saves only through the Guardar QA button', () => {
+// one place, the save handler behind the "Save QA" button.
+test('index.html saves only through the Save QA button', () => {
   const html = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
 
   assert.match(html, /id="save-task-id"/);
   assert.match(html, /id="save-qa-note"/);
   assert.match(html, /id="save-qa-button"/);
   assert.match(html, /onclick="saveQaRecord\(\)"/);
-  assert.match(html, /Guardar QA/);
+  assert.match(html, /Save QA/);
+  // Nothing to save before an analysis ran: the button ships disabled.
+  assert.match(html, /<button[^>]*id="save-qa-button"[^>]*\bdisabled\b/);
+  assert.match(html, /function updateSaveButton/);
 
   const posts = html.match(/fetch\("\/api\/qa-records"/g) ?? [];
   assert.equal(posts.length, 1, 'only saveQaRecord may POST to /api/qa-records');
@@ -623,7 +626,7 @@ test('the Ver button shows the summary by section and the note, without innerHTM
   assert.match(html, /id="mq-view-sections"/);
 
   const js = fs.readFileSync(path.join(PUBLIC_DIR, 'my-qa.js'), 'utf8');
-  assert.match(js, /actionButton\('Ver', 'ver'\)/);
+  assert.match(js, /actionButton\('View', 'ver'\)/);
   assert.match(js, /dataset\.action === 'ver'/);
   assert.match(js, /record\.summary/);
   assert.match(js, /record\.note/);
@@ -843,7 +846,7 @@ test('the Mis QA dialog carries the closed review and the PDF button (F6)', () =
   assert.match(js, /QaView\.checklistList/);
   assert.match(js, /QaView\.naMark/);
   // Navigation is untouched: the same "Ver" action on every row.
-  assert.match(js, /actionButton\('Ver', 'ver'\)/);
+  assert.match(js, /actionButton\('View', 'ver'\)/);
   assert.match(js, /dataset\.action === 'ver'/);
   assert.doesNotMatch(js, /innerHTML/);
   assert.doesNotMatch(js, /insertAdjacentHTML/);

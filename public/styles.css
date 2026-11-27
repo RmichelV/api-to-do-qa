@@ -437,6 +437,10 @@ body.auth-body {
 }
 
 .admin-table thead th {
+  /* Headers never break mid-word ("ACTIO N"): the column is at least as
+     wide as its title, so its buttons fit. */
+  white-space: nowrap;
+  overflow-wrap: normal;
   background: #f8f9fb;
   font-size: 0.72rem;
   font-weight: 600;
@@ -581,7 +585,19 @@ body.auth-body {
    fixed, readable width so the device buttons are never squeezed. */
 .qa-checklist { table-layout: fixed; }
 .qa-checklist th:nth-child(2), .qa-checklist td:nth-child(2) { width: 15rem; }
-.qa-checklist th:nth-child(3), .qa-checklist td:nth-child(3) { width: 12rem; }
+.qa-checklist th:nth-child(3), .qa-checklist td:nth-child(3) { width: 11rem; }
+.qa-checklist th:nth-child(4), .qa-checklist td:nth-child(4) { width: 15rem; }
+.qa-shot-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.78rem;
+}
+.qa-shot-input:focus { outline: 2px solid #2563eb; outline-offset: -1px; border-color: #2563eb; }
+.qa-shot-link { font-size: 0.78rem; font-weight: 600; color: #2563eb; white-space: nowrap; }
 .qa-checklist .qa-nowrap { width: auto; }
 .qa-checklist td { vertical-align: middle; }
 .qa-checklist .qa-seg span { padding: 0.4rem 0.8rem; font-size: 0.8rem; }

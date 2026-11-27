@@ -1837,3 +1837,61 @@ test('F5: the history carries the owner name of each closed QA', { skip: skipRea
   assert.equal(records.length, 1);
   assert.equal(records[0].ownerFullName, 'Nicole Gongora');
 });
+
+// D37: next to a manual item marked as Bug, the Shadow may add an optional
+// screenshot link, so the owner sees where the error is. It is stored with
+// the checklist (under `_shots`), survives "Guardar avance", and the owner
+// sees it in their closed QA.
+test('D37: optional screenshot links on bug items reach the owner', { skip: skipReason }, async (t) => {
+  const { base, pool } = await startApp(t);
+  const engineerId = await seedUser(pool, {
+    email: 'd37-engineer@example.com',
+    password: 'd37 shot password 1',
+  });
+  const shadowId = await seedUser(pool, {
+    email: 'd37-shadow@example.com',
+    password: 'd37 shot password 1',
+    role: 'qa_shadow',
+  });
+  const id = await seedRecord(pool, { taskId: 'D-538001', ownerId: engineerId, reviewerId: shadowId });
+  const shadow = await loginAs(base, 'd37-shadow@example.com', 'd37 shot password 1');
+
+  const shot = 'https://prnt.sc/2a5uSi1x';
+  const draft = {
+    checklist: { 'FAIL-01': 'bug', 'OPP-01': 'passed' },
+    bugDevices: { 'FAIL-01': 'M/D' },
+    screenshots: { 'FAIL-01': shot },
+  };
+  const saved = await request(base, 'PATCH', `/api/qa-records/${id}/review`, draft, cookieHeader(shadow));
+  assert.equal(saved.status, 200);
+
+  // The draft comes back with the link, so the form refills it.
+  const queue = await (await request(base, 'GET', '/api/qa-records', undefined, cookieHeader(shadow))).json();
+  assert.deepEqual(queue.records.find((record) => record.id === id).checklist._shots, { 'FAIL-01': shot });
+
+  // Invalid links answer 400 and change nothing.
+  for (const screenshots of [
+    { 'OPP-01': shot },                 // not a bug
+    { 'FAIL-01': 'javascript:alert(1)' }, // not http(s)
+    { 'NOPE-01': shot },                // not a manual item
+    'not an object',
+  ]) {
+    const bad = await request(
+      base, 'PATCH', `/api/qa-records/${id}/review`,
+      { ...draft, screenshots }, cookieHeader(shadow)
+    );
+    assert.equal(bad.status, 400, JSON.stringify(screenshots));
+    assert.equal((await bad.json()).error, 'validation_error');
+  }
+
+  const closed = await request(
+    base, 'POST', `/api/qa-records/${id}/close`,
+    { ...draft, checklist: { ...fullChecklist('passed'), 'FAIL-01': 'bug' } },
+    cookieHeader(shadow)
+  );
+  assert.equal(closed.status, 200);
+
+  const owner = await loginAs(base, 'd37-engineer@example.com', 'd37 shot password 1');
+  const detail = await (await request(base, 'GET', `/api/qa-records/${id}`, undefined, cookieHeader(owner))).json();
+  assert.deepEqual(detail.record.checklist._shots, { 'FAIL-01': shot });
+});

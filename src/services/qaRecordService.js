@@ -270,11 +270,55 @@ function assertNaTargets(marks, summary) {
   }
 }
 
-// The checklist as stored: the marks ride along under `_na` (D26). The
-// payload is the whole state of the form, so a payload without marks
-// replaces the stored ones.
-function checklistWithNa(checklist, marks) {
-  return marks === undefined ? checklist : { ...checklist, [CHECKLIST_NA_KEY]: marks };
+// D37: an optional screenshot link per manual item marked as Bug, so the
+// owner sees where the error is. Only http(s) links (they are rendered as
+// links), only on bug items. Stored under `_shots` in the checklist column,
+// like the N/A marks: no migration, released with the checklist (D9, D34).
+const CHECKLIST_SHOTS_KEY = '_shots';
+const MAX_SCREENSHOT_LENGTH = 500;
+
+function parseScreenshots(value, checklist) {
+  if (value === undefined || value === null) return undefined;
+  if (!isPlainObject(value)) {
+    throw new AppError(400, 'validation_error', 'screenshots must be an object.');
+  }
+  const shots = {};
+  for (const [item, link] of Object.entries(value)) {
+    if (!MANUAL_CHECKLIST.includes(item)) {
+      throw new AppError(400, 'validation_error', `screenshots.${item} is not a manual checklist item.`);
+    }
+    if (link === null || link === '') continue;
+    if (checklist[item] !== 'bug') {
+      throw new AppError(400, 'validation_error', `screenshots.${item} is only allowed on an item marked as bug (D37).`);
+    }
+    const text = typeof link === 'string' ? link.trim() : '';
+    let protocol = null;
+    try {
+      protocol = new URL(text).protocol;
+    } catch {
+      protocol = null;
+    }
+    if ((protocol !== 'http:' && protocol !== 'https:') || text.length > MAX_SCREENSHOT_LENGTH) {
+      throw new AppError(
+        400,
+        'validation_error',
+        `screenshots.${item} must be an http or https link of at most ${MAX_SCREENSHOT_LENGTH} characters.`
+      );
+    }
+    shots[item] = text;
+  }
+  return Object.keys(shots).length > 0 ? shots : undefined;
+}
+
+// The checklist as stored: the N/A marks ride along under `_na` (D26) and
+// the screenshot links under `_shots` (D37). The payload is the whole state
+// of the form, so a payload without them replaces the stored ones.
+function checklistWithExtras(checklist, marks, shots) {
+  return {
+    ...checklist,
+    ...(marks === undefined ? {} : { [CHECKLIST_NA_KEY]: marks }),
+    ...(shots === undefined ? {} : { [CHECKLIST_SHOTS_KEY]: shots }),
+  };
 }
 
 // Task ID of a query string: absent or empty means "no filter", anything
@@ -785,9 +829,10 @@ export function createQaRecordService({ pool }) {
       if (!reviewerId) {
         throw new AppError(401, 'unauthenticated', 'Sign in to review a QA.');
       }
-      assertNoUnknownFields(body, ['checklist', 'bugDevices', 'qaStatus', 'qaComment', 'naFindings']);
+      assertNoUnknownFields(body, ['checklist', 'bugDevices', 'qaStatus', 'qaComment', 'naFindings', 'screenshots']);
       const checklist = assertChecklist(body?.checklist, { complete: false });
       const bugDevices = assertBugDevices(body?.bugDevices, checklist);
+      const shots = parseScreenshots(body?.screenshots, checklist);
       const qaStatus = body?.qaStatus !== undefined ? assertQaStatus(body.qaStatus) : undefined;
       const qaComment = body?.qaComment !== undefined ? assertQaComment(body.qaComment) : undefined;
       const naMarks = parseNaFindings(body?.naFindings);
@@ -807,7 +852,7 @@ export function createQaRecordService({ pool }) {
         const rows = await qaRecordRepository.updateReview(connection, {
           id,
           reviewerId,
-          checklist: checklistWithNa(checklist, naMarks),
+          checklist: checklistWithExtras(checklist, naMarks, shots),
           qaStatus,
           qaComment,
         });
@@ -839,7 +884,7 @@ export function createQaRecordService({ pool }) {
       if (!reviewerId) {
         throw new AppError(401, 'unauthenticated', 'Sign in to close a QA.');
       }
-      assertNoUnknownFields(body, ['checklist', 'bugDevices', 'qaStatus', 'qaComment', 'naFindings']);
+      assertNoUnknownFields(body, ['checklist', 'bugDevices', 'qaStatus', 'qaComment', 'naFindings', 'screenshots']);
       // The record must exist: its summary feeds the tool bugs and its
       // findings are the targets of the N/A marks. Whether it may be
       // closed is still decided by the guarded UPDATE below.
@@ -850,6 +895,7 @@ export function createQaRecordService({ pool }) {
 
       const checklist = assertChecklist(body?.checklist, { complete: true }); // D24
       const bugDevices = assertBugDevices(body?.bugDevices, checklist);
+      const shots = parseScreenshots(body?.screenshots, checklist);
       const editedStatus = body?.qaStatus !== undefined ? assertQaStatus(body.qaStatus) : undefined;
       const editedComment = body?.qaComment !== undefined ? assertQaComment(body.qaComment) : undefined;
       const naMarks = parseNaFindings(body?.naFindings);
@@ -867,7 +913,7 @@ export function createQaRecordService({ pool }) {
         const rows = await qaRecordRepository.closeRecord(connection, {
           id,
           reviewerId,
-          checklist: checklistWithNa(checklist, naMarks),
+          checklist: checklistWithExtras(checklist, naMarks, shots),
           qaStatus,
           qaComment,
           criticalCount: generated.counts.critical,

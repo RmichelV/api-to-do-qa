@@ -114,7 +114,7 @@ function actionCell() {
   cell.className = 'qa-nowrap';
   const wrap = document.createElement('div');
   wrap.className = 'qa-actions';
-  wrap.append(actionButton('Ver', 'ver'));
+  wrap.append(actionButton('View', 'ver'));
   cell.append(wrap);
   return cell;
 }

@@ -157,7 +157,7 @@ function segmented(name, options, selected, label) {
   return group;
 }
 
-function buildChecklistRow(itemId, state, { editable, device: savedDevice = '' }) {
+function buildChecklistRow(itemId, state, { editable, device: savedDevice = '', shot: savedShot = '' }) {
   const row = document.createElement('tr');
 
   const item = document.createElement('td');
@@ -172,6 +172,7 @@ function buildChecklistRow(itemId, state, { editable, device: savedDevice = '' }
   result.className = 'qa-nowrap';
   const device = document.createElement('td');
   device.className = 'qa-nowrap';
+  const screenshot = document.createElement('td');
 
   if (!editable) {
     // Read-only (a closed QA): the state as a badge. The device of a
@@ -190,7 +191,10 @@ function buildChecklistRow(itemId, state, { editable, device: savedDevice = '' }
       result.textContent = '—';
     }
     device.textContent = '—';
-    row.append(item, result, device);
+    const link = state === 'bug' ? QaView.screenshotLink(savedShot) : null;
+    if (link) screenshot.append(link);
+    else screenshot.textContent = '—';
+    row.append(item, result, device, screenshot);
     return row;
   }
 
@@ -214,16 +218,38 @@ function buildChecklistRow(itemId, state, { editable, device: savedDevice = '' }
   hint.hidden = state === 'bug';
   device.append(devices, hint);
 
-  row.append(item, result, device);
+  // D37: an optional link to a screenshot of the error, also only for a Bug.
+  const shotInput = document.createElement('input');
+  shotInput.type = 'url';
+  shotInput.className = 'qa-shot-input';
+  shotInput.dataset.shot = itemId;
+  shotInput.placeholder = 'https://… (optional)';
+  shotInput.setAttribute('aria-label', `Screenshot link for ${itemId} (optional)`);
+  shotInput.maxLength = 500;
+  shotInput.value = state === 'bug' ? savedShot : '';
+  shotInput.hidden = state !== 'bug';
+  const shotHint = document.createElement('span');
+  shotHint.className = 'qa-device-hint';
+  shotHint.dataset.shotHint = itemId;
+  shotHint.textContent = '—';
+  shotHint.hidden = state === 'bug';
+  screenshot.append(shotInput, shotHint);
+
+  row.append(item, result, device, screenshot);
   return row;
 }
 
 function renderChecklist(record, { editable }) {
   const stored = isPlainObject(record?.checklist) ? record.checklist : {};
   const devices = isPlainObject(record?.bugDevices) ? record.bugDevices : {};
+  const shots = isPlainObject(stored._shots) ? stored._shots : {};
   reviewChecklist.replaceChildren(
     ...MANUAL_ITEMS.map((itemId) =>
-      buildChecklistRow(itemId, stored[itemId], { editable, device: devices[itemId] ?? '' })
+      buildChecklistRow(itemId, stored[itemId], {
+        editable,
+        device: devices[itemId] ?? '',
+        shot: shots[itemId] ?? '',
+      })
     )
   );
 }
@@ -318,6 +344,15 @@ function buildPayload() {
   }
   const payload = { checklist };
   if (Object.keys(bugDevices).length > 0) payload.bugDevices = bugDevices;
+
+  // D37: the screenshot links of the items marked as Bug, when given.
+  const screenshots = {};
+  for (const itemId of MANUAL_ITEMS) {
+    if (checklist[itemId] !== 'bug') continue;
+    const value = reviewChecklist.querySelector(`input[data-shot="${itemId}"]`)?.value.trim();
+    if (value) screenshots[itemId] = value;
+  }
+  if (Object.keys(screenshots).length > 0) payload.screenshots = screenshots;
 
   const naFindings = {};
   for (const entry of reviewSummary.querySelectorAll('li[data-na-key]')) {
@@ -484,6 +519,14 @@ reviewChecklist.addEventListener('change', (event) => {
       if (!isBug) devices.querySelectorAll('input').forEach((input) => { input.checked = false; });
     }
     if (hint) hint.hidden = isBug;
+    // D37: the screenshot link follows the same rule as the device.
+    const shot = row?.querySelector('input[data-shot]');
+    const shotHint = row?.querySelector('[data-shot-hint]');
+    if (shot) {
+      shot.hidden = !isBug;
+      if (!isBug) shot.value = '';
+    }
+    if (shotHint) shotHint.hidden = isBug;
   }
   recomputePreview();
 });

@@ -55,7 +55,7 @@ function buildPendingRow(record) {
   const actions = document.createElement('div');
   actions.className = 'qa-actions';
   action.append(actions);
-  actions.append(actionButton(record.reviewerId ? 'Revisar' : 'Tomar', 'take'));
+  actions.append(actionButton(record.reviewerId ? 'Continue' : 'Take', 'take'));
 
   row.append(taskId, linkCell(record.pageUrl), owner, saved, action);
   return row;

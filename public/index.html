@@ -153,8 +153,8 @@
            never by running the tool. -->
       <section class="form-card save-qa" id="save-qa-card">
         <div class="save-qa__header">
-          <h3>Guardar QA</h3>
-          <span>Saves the run's summary. Running the tool never saves anything.</span>
+          <h3>Save QA</h3>
+          <span>Saves the run's summary. Running the tool never saves anything; run an analysis first.</span>
         </div>
         <div class="form-fields-row">
           <div class="input-group">
@@ -167,7 +167,7 @@
           </div>
         </div>
         <div class="form-footer save-qa__footer">
-          <button type="button" class="btn-save-qa" id="save-qa-button" onclick="saveQaRecord()">Guardar QA</button>
+          <button type="button" class="btn-save-qa" id="save-qa-button" onclick="saveQaRecord()" disabled title="Run an analysis first">Save QA</button>
           <p class="save-qa-message" id="save-qa-message" role="status" aria-live="polite"></p>
         </div>
       </section>
@@ -510,6 +510,17 @@
       function setQaCheck(name, check) {
         qaRun.checks[name] = check;
         qaRun.ranAt = new Date().toISOString();
+        updateSaveButton();
+      }
+
+      // "Save QA" only makes sense after an analysis ran: there is nothing to
+      // save before that, so the button stays disabled until a check ran.
+      function updateSaveButton() {
+        const button = document.getElementById("save-qa-button");
+        if (!button) return;
+        const ready = Boolean(qaRun.ranAt);
+        button.disabled = !ready;
+        button.title = ready ? "" : "Run an analysis first";
       }
 
       // D3 caps: at most 20 items per check, each item at most 200 chars.
@@ -748,7 +759,7 @@
         } catch (error) {
           showSaveMessage(`Could not save the QA: ${error.message}`, "error");
         } finally {
-          button.disabled = false;
+          updateSaveButton();
         }
       }
 
@@ -1832,6 +1843,7 @@
         // Reset the collected summary and the save form (PLAN F2): after a
         // reset there is no run to save.
         qaRun = createQaRun();
+        updateSaveButton();
         document.getElementById("save-task-id").value = "";
         document.getElementById("save-qa-note").value = "";
         const saveMessage = document.getElementById("save-qa-message");
