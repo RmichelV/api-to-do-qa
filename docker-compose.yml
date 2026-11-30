@@ -64,6 +64,18 @@ services:
       start_period: 30s
     restart: always
 
+  phpmyadmin:
+    image: phpmyadmin:5.2-apache
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+      PMA_ARBITRARY: "0"
+      UPLOAD_LIMIT: 16M
+    # Keep the database administration UI reachable only through an SSH tunnel.
+    ports:
+      - "127.0.0.1:8081:80"
+    restart: unless-stopped
+
   caddy:
     image: caddy:2
     ports:
