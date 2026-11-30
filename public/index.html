@@ -43,6 +43,7 @@
             <div class="nav-menu__panel">
               <a id="auth-users" class="nav-menu__item" href="/admin-users.html" hidden>Users<small>Accounts and roles</small></a>
               <a class="nav-menu__item" href="/admin-qa.html">All QA<small>Month list and CSV</small></a>
+            <a id="auth-upload-csv" class="nav-menu__item" href="/upload-csv.html" hidden>Upload CSV File</a>
             </div>
           </details>
         </nav>
@@ -298,7 +299,7 @@
         anchors: {
           title: "Anchors review guidance",
           notes: [
-            { text: "Some pages need an additional click on the Anchors button before the table appears. If the table is empty, click the button again and check once more." },
+            { text: "The anchor check retries HTTP 403 responses up to five times, with increasing delays. Other responses, including 404 Not Found, stop the check." },
           ],
         },
         images: {
@@ -1375,6 +1376,7 @@
           const data = await resp.json();
           if (!resp.ok)
             throw new Error((data && data.error) || resp.statusText);
+          if (data.error) throw new Error(data.error);
 
           const anchors = data.anchors || [];
           const misconfiguredAnchors = data.misconfiguredAnchors || [];

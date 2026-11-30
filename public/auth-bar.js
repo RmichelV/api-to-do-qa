@@ -12,6 +12,8 @@ const userRole = document.getElementById('auth-user-role');
 const logoutButton = document.getElementById('auth-logout');
 // Ships hidden in the markup: only an admin gets it revealed (S13, T9b).
 const usersLink = document.getElementById('auth-users');
+// Upload CSV File (master, qa-excel): admin-only too, shipped hidden.
+const uploadCsvLink = document.getElementById('auth-upload-csv');
 const nav = document.getElementById('app-nav');
 const navToggle = document.getElementById('nav-toggle');
 const menus = Array.from(document.querySelectorAll('.topbar details.nav-menu'));
@@ -27,8 +29,9 @@ function revealForRole(role) {
     const roles = element.dataset.roles.split(/\s+/);
     element.hidden = !roles.includes(role);
   }
-  if (usersLink && role === 'admin') {
-    usersLink.hidden = false;
+  if (role === 'admin') {
+    if (usersLink) usersLink.hidden = false;
+    if (uploadCsvLink) uploadCsvLink.hidden = false;
   }
 }
 

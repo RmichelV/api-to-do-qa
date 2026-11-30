@@ -6,13 +6,14 @@ import linkReadingRoutes from './routes/linkReadingRoutes.js'
 import anchorReadingRoutes from './routes/anchorReadingRoutes.js'
 import imageReadingRoutes from './routes/imageReadingRoutes.js'
 import fullAnalysisRoutes from './routes/fullAnalysisRoutes.js'
+import qaExcelRoutes from './routes/qaExcelRoutes.js'
 import authRoutes from './routes/authRoutes.js'
 import adminUserRoutes from './routes/adminUserRoutes.js'
 import qaRecordRoutes from './routes/qaRecordRoutes.js'
 import { activeBrowsers } from './services/textReadingService.js'
 import { activeBrowsersMobile } from './services/textReadingMobileService.js'
 import { activeBrowsersLink } from './services/linkReadingService.js'
-import { activeBrowsersAnchor } from './services/anchorReadingService.js'
+import { activeAnchorFetchControllers } from './services/anchorReadingService.js'
 import { activeBrowsersFull } from './services/fullAnalysisService.js'
 import { securityHeaders } from './middleware/securityHeaders.js'
 import { httpsRedirect } from './middleware/httpsRedirect.js'
@@ -66,6 +67,7 @@ export function createApp({ config, pool }) {
   // 403 forbidden before any handler; the guards of §7.2 (last_admin,
   // self_change) live in the service.
   app.use('/api/admin/users', requireRole('admin'), adminUserRoutes({ pool }));
+  app.use('/api/admin/qa-excel', requireRole('admin'), qaExcelRoutes);
 
   // §6 step 9b: save a QA (PLAN F2) and the Shadow's review routes (F5).
   // Behind requireAuth + requirePasswordChanged. POST /, GET /mine and
@@ -86,7 +88,9 @@ export function createApp({ config, pool }) {
   // Endpoint to cancel/stop all active processes
   app.post('/api/cancel', async (req, res) => {
     let closed = 0;
-    const allSets = [activeBrowsers, activeBrowsersMobile, activeBrowsersLink, activeBrowsersAnchor, activeBrowsersFull];
+    for (const controller of activeAnchorFetchControllers) controller.abort();
+    activeAnchorFetchControllers.clear();
+    const allSets = [activeBrowsers, activeBrowsersMobile, activeBrowsersLink, activeBrowsersFull];
     for (const set of allSets) {
       for (const browser of set) {
         try { await browser.close(); closed++; } catch {}
@@ -101,7 +105,15 @@ export function createApp({ config, pool }) {
   // is gated by the ROLE, not only by the session (§7.2, plan T9b): a
   // signed-in non-admin gets 403 even typing the URL, while every other file
   // in public/ stays behind requireAuth alone.
-  app.use(requireAdminPage(['/admin-users.html', '/admin-users.js', '/admin-qa.html', '/admin-qa.js']));
+  app.use(requireAdminPage([
+    '/admin-users.html',
+    '/admin-users.js',
+    '/admin-qa.html',
+    '/admin-qa.js',
+    '/upload-csv.html',
+    '/upload-csv.js',
+    '/csv-header.js',
+  ]));
   // PLAN F4: the Shadow screen is qa_shadow-only (D6: the Admin assigns the
   // role weekly). Same shape as the admin gate — a session with any other
   // role answers 403 even typing the URL. Fase 6b (D36) splits the area into
