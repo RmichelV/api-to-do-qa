@@ -586,6 +586,26 @@ body.auth-body {
 .qa-admin-table .qa-url { display: block; max-width: 100%; }
 .qa-admin-table .qa-nowrap { width: auto; }
 
+/* F8 / D40: "Delete this month" and its confirmation. */
+.ctrl-btn:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
+.qa-danger-dialog { width: min(520px, calc(100vw - 2rem)); }
+.qa-danger-dialog__warning {
+  padding: 0.7rem 0.8rem;
+  border-left: 3px solid #dc2626;
+  background: #fef2f2;
+  color: #7f1d1d;
+}
+.qa-danger-dialog .input-group { margin-top: 0.9rem; }
+.qa-danger-dialog input[type="text"] {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font: inherit;
+}
+.qa-danger-dialog__actions { justify-content: flex-end; margin-top: 1rem; }
+
 /* A row of filter fields with its buttons aligned to the inputs, not the labels. */
 .admin-row.qa-filter-row { align-items: flex-end; margin-bottom: 0.75rem; }
 .qa-filter-row .input-group { margin-bottom: 0; }

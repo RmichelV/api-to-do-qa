@@ -9,8 +9,19 @@ function sendCsv(res, { filename, body }) {
   res.send(body);
 }
 
-export function createQaExportController({ service }) {
+export function createQaExportController({ service, purgeService }) {
   return {
+    // F8 / D40: the Admin's manual deletion of a finished month.
+    async purgeMonth(req, res) {
+      res.json(
+        await purgeService.purgeMonth({
+          month: req.query.month,
+          confirm: req.body?.confirm,
+          adminId: req.user?.id ?? null,
+        })
+      );
+    },
+
     async adminList(req, res) {
       res.json(await service.adminList({ month: req.query.month }));
     },

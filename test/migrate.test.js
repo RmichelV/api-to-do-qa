@@ -44,6 +44,7 @@ async function connect(config) {
 async function dropAuthSchema(conn) {
   // Children first: qa_record_bugs → qa_records reference users, and
   // DROP TABLE refuses to remove a table another FK points at.
+  await conn.query('DROP TABLE IF EXISTS qa_purge_log');
   await conn.query('DROP TABLE IF EXISTS qa_record_bugs');
   await conn.query('DROP TABLE IF EXISTS qa_records');
   await conn.query('DROP TABLE IF EXISTS login_attempts');
@@ -59,9 +60,10 @@ const ALL_MIGRATIONS = [
   '004_create_qa_records',
   '005_create_qa_record_bugs',
   '006_add_qa_shadow_role',
+  '007_create_qa_purge_log',
 ];
 
-const ALL_TABLES = ['users', 'user_sessions', 'login_attempts', 'qa_records', 'qa_record_bugs'];
+const ALL_TABLES = ['users', 'user_sessions', 'login_attempts', 'qa_records', 'qa_record_bugs', 'qa_purge_log'];
 
 async function tableExists(conn, schema, table) {
   const [[row]] = await conn.query(

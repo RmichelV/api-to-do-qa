@@ -71,11 +71,15 @@
         </p>
 
         <p id="aq-error" class="auth-error" role="alert" hidden></p>
+        <p id="aq-success" class="auth-success" role="status" hidden></p>
 
         <section class="admin-section" aria-labelledby="aq-list-title">
           <div class="admin-section__header">
             <h2 id="aq-list-title" class="admin-subtitle">QA of the month</h2>
-            <a id="aq-download" class="ctrl-btn ctrl-btn--pdf" href="/api/qa-records/admin/export.csv">Download CSV</a>
+            <div class="qa-actions">
+              <a id="aq-download" class="ctrl-btn ctrl-btn--pdf" href="/api/qa-records/admin/export.csv">Download CSV</a>
+              <button type="button" id="aq-delete" class="ctrl-btn ctrl-btn--stop" disabled>Delete this month</button>
+            </div>
           </div>
           <div class="admin-row qa-filter-row">
             <div class="input-group">
@@ -114,6 +118,32 @@
         </section>
       </div>
     </main>
+
+    <!-- F8 / D40: deleting a month is permanent. Only a month that already
+         ended, only after typing the month again. Logged with who and when. -->
+    <dialog class="help-dialog qa-danger-dialog" id="aq-delete-dialog" aria-labelledby="aq-delete-title">
+      <div class="help-dialog__header">
+        <h2 id="aq-delete-title">Delete the QA of <span id="aq-delete-month"></span>?</h2>
+        <button class="help-dialog__close" type="button" id="aq-delete-close" aria-label="Close">x</button>
+      </div>
+      <p class="qa-danger-dialog__warning">
+        This permanently deletes <strong id="aq-delete-count"></strong> saved in this month, with their
+        reviews and bugs. It cannot be undone.
+      </p>
+      <p id="aq-delete-open" class="admin-note" hidden></p>
+      <p class="admin-note">
+        Download the CSV first if you need a copy. The deletion is recorded with your name and the date.
+      </p>
+      <div class="input-group">
+        <label for="aq-delete-confirm">Type <strong id="aq-delete-expected"></strong> to confirm</label>
+        <input type="text" id="aq-delete-confirm" autocomplete="off" spellcheck="false" />
+      </div>
+      <p id="aq-delete-error" class="auth-error" role="alert" hidden></p>
+      <div class="qa-actions qa-danger-dialog__actions">
+        <button type="button" id="aq-delete-cancel" class="ctrl-btn ctrl-btn--reset">Cancel</button>
+        <button type="button" id="aq-delete-submit" class="ctrl-btn ctrl-btn--stop" disabled>Delete permanently</button>
+      </div>
+    </dialog>
 
     <script src="auth-bar.js" defer></script>
     <script src="qa-view.js" defer></script>

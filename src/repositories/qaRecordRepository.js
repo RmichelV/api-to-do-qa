@@ -400,3 +400,24 @@ export async function listForExport(pool, { createdFrom, createdTo, closedBy, cl
   );
   return rows;
 }
+
+// PLAN F8 / D40 — the Admin's manual purge of one month. `pool` is the
+// transaction's connection: the SELECT locks the month's rows (FOR UPDATE)
+// so the Task IDs logged are exactly the ones deleted. qa_record_bugs go
+// with their records (ON DELETE CASCADE, migration 005).
+export async function deleteCreatedBetween(pool, { from, to }) {
+  const [rows] = await pool.execute(
+    'SELECT task_id FROM qa_records WHERE created_at >= ? AND created_at < ? ORDER BY task_id FOR UPDATE',
+    [from, to]
+  );
+  if (rows.length === 0) return [];
+  await pool.execute('DELETE FROM qa_records WHERE created_at >= ? AND created_at < ?', [from, to]);
+  return rows.map((row) => row.task_id);
+}
+
+export async function insertPurgeLog(pool, { id, month, taskIds, deletedBy, deletedAt }) {
+  await pool.execute(
+    'INSERT INTO qa_purge_log (id, month, deleted_count, task_ids, deleted_by, deleted_at) VALUES (?, ?, ?, ?, ?, ?)',
+    [id, month, taskIds.length, JSON.stringify(taskIds), deletedBy, deletedAt]
+  );
+}

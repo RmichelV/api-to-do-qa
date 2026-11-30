@@ -67,6 +67,13 @@ Respuestas de la usuaria del 2026-11-10 a las dudas pendientes:
 - **D37. Screenshot opcional en el checklist manual** (2026-11-27, pedido de la usuaria: "agregar una columna donde se pueda adicionar opcionalmente una captura del error ... para que el shadow ponga ahi un screen tipo link"; "SI LO ADICIONAS EN ESA COLUMNA IGUAL TIENE QUE ESTAR EN EL RESUMEN ... QUE VE EL OWNER"). Columna **Screenshot** en el checklist del Shadow: un link `http(s)` opcional (hasta 500 caracteres), solo en ítems marcados **Bug**. Viaja como `screenshots` en guardar avance y cerrar, se guarda dentro de la columna `checklist` bajo `_shots` (como `_na`, sin migración, liberado con D9/D34) y el owner lo ve como "Screenshot ↗" en su QA cerrado y en el PDF.
 - **D38. Toda la interfaz en inglés** (2026-11-27: "todo tiene que estar en ingles"): "Save QA", "View", "Take" / "Continue", "Save progress", "Close QA".
 - **D39. "Save QA" deshabilitado hasta correr un análisis** (2026-11-27: "No dejar que guarde el QA antes de correr el analisis el boton tiene que estar desactivado"): se habilita cuando un check guarda su resultado y vuelve a deshabilitarse con Reset.
+- **D40. Borrado mensual manual por la Admin** (2026-11-29, reemplaza el timer de F8; pedido de la usuaria: "PARA NO TENER UN TIMER Y TODO ESO VAMOS A AGREGAR UN BOTON AL PERFIL ADMINISTRADOR AHI DONDE ESTA LA PANTALLA DEL ALL QA"; "SOLO PUEDE BORRAR MESES YA TERMINADOS Y NO EN CURSOS Y TIENE QUE ELEGIR QUE MES BORRAR ANTES"). D4 queda como la regla del equipo (borrar un mes a partir del día 10 del siguiente), pero lo hace la Admin a mano:
+  1. Solo para el guardado y borrado mensual de QA; sin timer ni script en el servidor.
+  2. Solo en **Admin › All QA**, junto a "Download CSV".
+  3. Solo el administrador: los `qa_engineer` y los Shadow no ven el botón y el servidor les responde 403.
+  4. Primero se elige el mes; se borran de la base los QA guardados en ese mes (hora de Bolivia, D13) con sus bugs. Solo meses ya terminados; el mes en curso (y los futuros) nunca → 409.
+  5. Confirmación: aviso de que es permanente, cuántos QA se borran (y cuántos siguen sin cerrar), y hay que escribir el mes para habilitar el botón final.
+  6. Registro: cada borrado guarda quién lo hizo, qué mes, cuántos QA, sus Task IDs y la fecha (tabla `qa_purge_log`, migración 007).
 - **D32. Resumen legible para el Shadow** (2026-11-10, sobre F2): "TIENES QUE PONER EL RESULTADO QUE DA CADA SECCION POR LO MENOS EL RESUMEN Y EN LOS LINKS TIENE QUE MOSTRAR LOS FAILED SI NO EL SHADOW NO SABRA CUAL ES EL PROBLEMA SI GUARDAMOS INFO TAN AMBIGUA OBVIO NO TIENE QUE SER MUY EXPLICITO". Cada check guarda la misma línea de resultado que muestra su panel y el detalle de lo que falló (en links, cada link que falló con su código), cada hallazgo con su ID de bug y dispositivo.
 - **D20. Comentario: una línea por bug** con el formato `Dispositivo / Tipo / Severidad / Descripción`. Ejemplos literales de la usuaria: "M/D / Styling / Failed / Croppe Images" y "M/D / Instructions / Critical / The instructions was not followed as requested". `M/D` = mobile y desktop. Si hay más de un bug, se registra cada uno. El QA Shadow puede editar el comentario. El tipo de cada bug está en la columna **Type** de `BUGS.md` (agregada por Claude Code con criterio propio, a pedido de la usuaria): Styling, Images, Links, Anchors, H1, Inventory, SEO, Forms, Copy, Instructions.
 - **D7. Tabla de criterios (cargada en `BUGS.md`; regla del status en D21 y formato del comentario en D20):** los bugs manuales junto con los automáticos dan el estado final (Passed, Opportunity, Failed, Critical). La tabla de criterios se usa al cerrar el QA para categorizar el estado **y para generar el comentario**.
@@ -490,33 +497,38 @@ Consecuencia para F1: el resumen (D3) guarda cada hallazgo de la herramienta **c
 
 ---
 
-## Fase 8: Borrado mensual (día 10 del mes siguiente)
+## Fase 8: Borrado mensual manual por la Admin (D40)
 
-**Objetivo:** borrar los QA de un mes el día 10 del mes siguiente (paso 9, D4).
+**Objetivo:** que la Admin borre a mano, desde **All QA**, los QA de un mes ya terminado, con una confirmación fuerte y un registro de quién lo hizo (paso 9, D4, D40). Reemplaza el timer de systemd que planteaba la versión anterior de esta fase.
 
 **Archivos:**
-- `scripts/purge-qa-records.js` y un script en `package.json`
-- `ops/` (un timer de systemd como el del backup)
-- `README.md`, `db/README.md`
-- `test/purge-qa-records.test.js`
+- `db/migrations/007_create_qa_purge_log.sql` (registro de borrados)
+- `src/services/qaPurgeService.js`, `src/controllers/qaExportController.js`, `src/routes/qaRecordRoutes.js`, `src/repositories/qaRecordRepository.js`
+- `public/admin-qa.html`, `public/admin-qa.js`, `public/styles.css`
+- `test/qaRecordsPurge.test.js`, `test/migrate.test.js`
 
 **Tareas:**
-- [ ] Desde el día 10 de cada mes, borrar los QA guardados **antes del día 1 del mes en curso**, ambos en hora de Bolivia (D13) (el 10/11 se borra octubre y queda noviembre).
-- [ ] Programar una ejecución diaria en el VPS (timer de systemd como el backup de `ops/`): es idempotente y, si un día falla, el siguiente lo completa.
-- [ ] Usar el usuario `qa_app` (tiene DELETE); nunca root.
-- [ ] Documentarlo en el README.
+- [x] `DELETE /api/qa-records/admin?month=YYYY-MM` con `{ confirm: "YYYY-MM" }`, solo Admin (`requireRole('admin')`); `qa_engineer` y `qa_shadow` → 403.
+- [x] Solo meses terminados en hora de Bolivia: el mes en curso y los futuros → 409 `month_not_finished`. Mes inválido o `confirm` distinto del mes → 400. Nada se borra en esos casos.
+- [x] Borra los QA guardados en ese mes (sus bugs se van por `ON DELETE CASCADE`) y escribe el registro en la **misma transacción**.
+- [x] Registro en `qa_purge_log`: mes, cantidad, Task IDs borrados, quién (`deleted_by`) y cuándo (`deleted_at`).
+- [x] Pantalla All QA: botón **"Delete this month"** junto a "Download CSV", deshabilitado en el mes en curso o si el mes no tiene QA; diálogo con aviso permanente, cantidad de QA (y cuántos siguen abiertos), y el mes escrito para habilitar **"Delete N QA permanently"**.
 
 **Criterios de aceptación:**
-- El 9/11 todavía existen los QA de octubre; el 10/11 se borran y los de noviembre quedan.
-- Correr el borrado dos veces seguidas no falla ni borra de más.
-- La fecha "hoy" se puede inyectar en los tests.
+- Solo la Admin puede borrar; cualquier otro rol recibe 403 aunque llame a la API.
+- El mes en curso nunca se puede borrar.
+- Borrar marzo deja intactos febrero y abril (bordes en hora de Bolivia).
+- Repetir el borrado de un mes ya borrado no falla, borra 0 y queda registrado.
+- Cada borrado queda registrado con quién y cuándo.
 
 **Prueba manual:**
-1. En local, guardar un QA y cambiar a mano su `created_at` al mes anterior.
-2. Correr el script simulando el día 9 → no borra. Simulando el día 10 → borra solo ese.
+1. Como Admin, en **All QA**, elegir el mes en curso → "Delete this month" deshabilitado.
+2. Elegir un mes terminado con QA → abrir el diálogo, escribir el mes → "Delete N QA permanently" → la lista queda vacía y aparece el mensaje.
+3. Como `qa_engineer` o Shadow, abrir `/admin-qa.html` → 403.
+
+> Hecho el 2026-11-29 por Claude Code. Tests `test/qaRecordsPurge.test.js` (5, RED → GREEN): 401/403 sin tocar datos, confirmación exacta, mes en curso y futuro → 409, borrado de un mes con sus bugs y su registro (quién, cuándo, Task IDs), repetición idempotente y Origin ajeno → 403. Producción: `npm run migrate` aplica la 007 en el deploy (`deploy.sh`).
 
 ---
-
 
 ## Estado
 
@@ -531,9 +543,9 @@ Consecuencia para F1: el resumen (D3) guarda cada hallazgo de la herramienta **c
 | F6 Resultado y PDF para el Engineer | **completada 2026-11-26**: `GET /api/qa-records/:id` solo para el owner con los campos de revisión gated por `closed_at` (D10) y `checklistNames` del catálogo del servidor; diálogo "Ver" con QA Status, QA Comment, checklist manual y marcas N/A, más el botón **Download PDF** (html2pdf, solo QA cerrado, D2); 5 tests nuevos en `qaRecordsApi.test.js` (RED → GREEN), suite 182/182; decisiones anotadas arriba. **Falta solo la prueba manual** de esta fase | — (sin commit, a pedido) |
 | F6b Separar vistas del Shadow | completada 2026-11-26: Queue, Review e History en páginas propias, 3 scripts + `shadow-common.js`, guarda `qa_shadow` en las 7 rutas estáticas, menú Review con Queue/History; suite 182/182. **Falta la prueba manual** | — (sin commit, a pedido) |
 | F7 Vista Admin y CSV | completada 2026-11-26: lista "All QA" de solo lectura y CSV mensual del Admin, CSV del Shadow por día o rango en History, columnas D35, BOM y protección de fórmulas; 7 tests en `qaRecordsCsv.test.js`, suite 189/189. **Falta la prueba manual** | — (sin commit, a pedido) |
-| F8 Borrado mensual | pendiente; decidido (D4) | — |
+| F8 Borrado mensual manual (D40) | completada 2026-11-29: botón "Delete this month" en All QA solo para Admin, solo meses terminados, confirmación escribiendo el mes, registro en `qa_purge_log` (migración 007); 5 tests en `qaRecordsPurge.test.js`. **Falta la prueba manual** | — (sin commit, a pedido) |
 
-Orden sugerido: F1 a F7 completadas (F7 sin commit; falta su prueba manual); sigue F8.
+Orden sugerido: F1 a F8 completadas (F8 sin commit; falta su prueba manual). Sigue el push y el PR a master.
 
 ## Dudas
 
