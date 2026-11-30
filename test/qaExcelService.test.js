@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseQaCsv, runQaRow } from '../src/services/qaExcelService.js';
+import { decodeCsvBytes } from '../public/csv-header.js';
 
 const sampleRow = {
   'Deliverable Id': 'D-100',
@@ -38,6 +39,21 @@ test('parses CSV rows with quoted commas and validates required headers', () => 
   assert.equal(rows[0]['Completed Copy'], 'Text, with comma');
   assert.equal(rows[0]['Calls to Action'], '/finance,/contact');
   assert.throws(() => parseQaCsv('Deliverable Id,Website\nD-1,www.ford.com'), /Missing required columns/);
+});
+
+test('preserves an en dash in Completed Copy from a Windows-1252 CSV', () => {
+  const beforeDash = new TextEncoder().encode(
+    'Deliverable Id;Website;Links;Calls to Action;Completed Copy;Completed Page URL\r\nD-1;www.ford.com;;;Platinum ',
+  );
+  const afterDash = new TextEncoder().encode(' Luxury features;www.ford.com/page.htm\r\n');
+  const bytes = new Uint8Array(beforeDash.length + 1 + afterDash.length);
+  bytes.set(beforeDash);
+  bytes[beforeDash.length] = 0x96;
+  bytes.set(afterDash, beforeDash.length + 1);
+
+  const [row] = parseQaCsv(decodeCsvBytes(bytes));
+
+  assert.equal(row['Completed Copy'], 'Platinum – Luxury features');
 });
 
 test('parses the workspace-style semicolon CSV without the redundant URL column', () => {

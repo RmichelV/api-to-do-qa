@@ -7,6 +7,22 @@ export const REQUIRED_CSV_HEADERS = [
   'Completed Page URL',
 ];
 
+export function decodeCsvBytes(input) {
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return new TextDecoder('utf-16le').decode(bytes);
+  }
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return new TextDecoder('utf-16be').decode(bytes);
+  }
+
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
 export function detectCsvDelimiter(text) {
   const source = text.replace(/^\uFEFF/, '');
   let commas = 0;

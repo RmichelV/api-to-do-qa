@@ -1,4 +1,4 @@
-import { missingRequiredHeaders, parseCsvHeader } from './csv-header.js';
+import { decodeCsvBytes, missingRequiredHeaders, parseCsvHeader } from './csv-header.js';
 
 const fileInput = document.getElementById('csv-file');
 const errorBox = document.getElementById('csv-error');
@@ -7,7 +7,7 @@ const selectedFile = document.getElementById('csv-selected-file');
 const runButton = document.getElementById('csv-run');
 const progress = document.getElementById('csv-progress');
 const progressLabel = document.getElementById('csv-progress-label');
-let selectedCsvFile = null;
+let selectedCsvText = null;
 
 function showError(message) {
   errorBox.textContent = message;
@@ -27,7 +27,7 @@ function clearStatus() {
 fileInput.addEventListener('change', async () => {
   clearStatus();
   const file = fileInput.files?.[0];
-  selectedCsvFile = null;
+  selectedCsvText = null;
   runButton.disabled = true;
   selectedFile.hidden = !file;
   selectedFile.textContent = file ? `Selected: ${file.name}` : '';
@@ -39,13 +39,14 @@ fileInput.addEventListener('change', async () => {
   }
 
   try {
-    const headers = parseCsvHeader(await file.text());
+    const csvText = decodeCsvBytes(await file.arrayBuffer());
+    const headers = parseCsvHeader(csvText);
     const missing = missingRequiredHeaders(headers);
     if (missing.length > 0) {
       showError(`Missing required columns: ${missing.join(', ')}.`);
       return;
     }
-    selectedCsvFile = file;
+    selectedCsvText = csvText;
     runButton.disabled = false;
     successBox.textContent = `${file.name} contains all required columns.`;
     successBox.hidden = false;
@@ -55,7 +56,7 @@ fileInput.addEventListener('change', async () => {
 });
 
 runButton.addEventListener('click', async () => {
-  if (!selectedCsvFile) return;
+  if (!selectedCsvText) return;
   clearStatus();
   runButton.disabled = true;
   fileInput.disabled = true;
@@ -66,8 +67,8 @@ runButton.addEventListener('click', async () => {
   try {
     const response = await fetch('/api/admin/qa-excel/run', {
       method: 'POST',
-      headers: { 'Content-Type': 'text/csv' },
-      body: selectedCsvFile,
+      headers: { 'Content-Type': 'text/csv; charset=utf-8' },
+      body: selectedCsvText,
     });
 
     if (!response.ok) {

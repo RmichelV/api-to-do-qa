@@ -25,6 +25,7 @@ const CLEANUP_SELECTORS = [
   '.topbar', '.sitewide-bar', '.cookie-banner', '#onetrust-banner-sdk',
   '[role="dialog"]', '.notification-banner', '.promo-banner',
   '[data-widget-name="chat"]', '.chat-widget', '.ws-hours', '.ws-social', '.ws-share',
+  '.ddc-tracking',
   'script', 'style', 'noscript',
 ];
 
@@ -143,8 +144,14 @@ export const scrapePageContent = async (url) => {
   return { rawText, h1Texts, srOnlyText, anchors };
 };
 
-const extractPageImages = ($) => {
-  const wrapper = $('.ddc-wrapper').first();
+const extractPageImages = ($, { allowBodyFallback = false } = {}) => {
+  let wrapper = $('.ddc-wrapper').first();
+  if (!wrapper.length && allowBodyFallback) {
+    wrapper = $('body').first();
+    if (wrapper.length) {
+      console.warn('[scrapeUtils] mobile images: .ddc-wrapper not found, using body fallback');
+    }
+  }
   if (!wrapper.length) throw new Error('.ddc-wrapper not found in page HTML');
 
   extractCleanText($, wrapper);
@@ -173,6 +180,7 @@ const extractPageImages = ($) => {
     });
     const hasClipPath = imageAndAncestors.some(node => hasClipPathStyle($(node).attr('style') || ''));
     const isImageProxy = image.is('[hidden], [role="presentation"], .d-none, .responsive-image, .dynamic-resize');
+    const hasBackgroundUrl = (style) => /(?:^|;)\s*background(?:-image)?\s*:[^;]*url\s*\(/i.test(style);
     const hasClippedBackgroundSibling = isImageProxy && imageAndAncestors.some(node =>
       $(node).children().toArray().some(sibling => {
         const style = $(sibling).attr('style') || '';
@@ -185,8 +193,8 @@ const extractPageImages = ($) => {
       && imageAndAncestors.some(node => {
         const element = $(node);
         const style = element.attr('style') || '';
-        const hasBackgroundUrl = /(?:^|;)\s*background(?:-image)?\s*:[^;]*url\s*\(/i.test(style);
-        return hasBackgroundUrl || element.attr('data-responsive-image-bg') === 'true' && /url\s*\(/i.test(style);
+        return hasBackgroundUrl(style)
+          || element.attr('data-responsive-image-bg') === 'true' && /url\s*\(/i.test(style);
       });
     if (isBackgroundImageProxy || hasClippedBackgroundSibling) return;
 
@@ -225,7 +233,7 @@ export const scrapePageImages = async (url) => {
 
 export const scrapePageImagesMobile = async (url) => {
   const { $ } = await fetchMobilePage(url);
-  return extractPageImages($);
+  return extractPageImages($, { allowBodyFallback: true });
 };
 
 export const scrapeH1DataMobile = async (url) => {
