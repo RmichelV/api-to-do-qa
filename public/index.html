@@ -8,25 +8,63 @@
   </head>
   <body>
 
+    <!-- Main navigation (same markup on every protected page). Groups are
+         native <details> dropdowns; role-only groups ship hidden and
+         auth-bar.js reveals them from /api/auth/me. Hiding is only UX: the
+         server still guards every page (requireRole / requirePageRole). -->
     <header class="topbar">
       <div class="topbar__inner">
-        <div class="topbar__brand">
+        <a class="topbar__brand" href="/">
           <span aria-hidden="true">🤖</span>
           <span class="topbar__title">QA API Tester</span>
-        </div>
-        <nav class="topbar__nav">
+        </a>
+
+        <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="app-nav" aria-label="Open navigation">☰</button>
+
+        <nav class="app-nav" id="app-nav" aria-label="Main">
+          <details class="nav-menu">
+            <summary class="nav-menu__trigger">QA</summary>
+            <div class="nav-menu__panel">
+              <a class="nav-menu__item" href="/">Run analysis<small>Check a dealer page</small></a>
+              <a class="nav-menu__item" href="/my-qa.html">My QA<small>Your saved QA this month</small></a>
+            </div>
+          </details>
+
+          <details class="nav-menu" data-roles="qa_shadow" hidden>
+            <summary class="nav-menu__trigger">Review</summary>
+            <div class="nav-menu__panel">
+              <a class="nav-menu__item" href="/shadow.html">Queue<small>Take a pending QA</small></a>
+              <a class="nav-menu__item" href="/shadow-history.html">History<small>QA you closed</small></a>
+            </div>
+          </details>
+
+          <details class="nav-menu" data-roles="admin" hidden>
+            <summary class="nav-menu__trigger">Admin</summary>
+            <div class="nav-menu__panel">
+              <a id="auth-users" class="nav-menu__item" href="/admin-users.html" hidden>Users<small>Accounts and roles</small></a>
+              <a class="nav-menu__item" href="/admin-qa.html">All QA<small>Month list and CSV</small></a>
+            <a id="auth-upload-csv" class="nav-menu__item" href="/upload-csv.html" hidden>Upload CSV File</a>
+            </div>
+          </details>
+        </nav>
+        <!-- Page actions of the analysis tool: only on this page, kept apart
+             from the navigation. -->
+        <div class="page-actions" role="toolbar" aria-label="Analysis actions">
           <button class="ctrl-btn ctrl-btn--todo"  onclick="toggleTodoPanel()">☑ QA Todo</button>
           <button class="ctrl-btn ctrl-btn--stop"  onclick="stopAllProcesses()">⏹ Stop</button>
           <button class="ctrl-btn ctrl-btn--reset" onclick="resetAll()">↺ Reset</button>
           <button class="ctrl-btn ctrl-btn--pdf"   onclick="downloadPDF()">↓ PDF</button>
-          <div class="topbar__auth">
-            <span id="auth-user-name" class="topbar__user"></span>
-            <a id="auth-users" class="ctrl-btn ctrl-btn--link" href="/admin-users.html" hidden>Users</a>
-            <a id="auth-upload-csv" class="ctrl-btn ctrl-btn--link" href="/upload-csv.html" hidden>Upload CSV File</a>
-            <a id="auth-change-password" class="ctrl-btn ctrl-btn--link" href="/change-password.html">Change password</a>
-            <button id="auth-logout" class="ctrl-btn ctrl-btn--logout">Logout</button>
+        </div>
+        <details class="nav-menu nav-menu--user">
+          <summary class="nav-menu__trigger nav-menu__trigger--user">
+            <span id="auth-user-name" class="topbar__user">Account</span>
+          </summary>
+          <div class="nav-menu__panel nav-menu__panel--right">
+            <p class="nav-menu__meta" id="auth-user-role"></p>
+            <a id="auth-change-password" class="nav-menu__item" href="/change-password.html">Change password</a>
+            <button id="auth-logout" type="button" class="nav-menu__item nav-menu__item--danger">Logout</button>
           </div>
-        </nav>
+        </details>
       </div>
     </header>
 
@@ -109,6 +147,29 @@
             <input type="checkbox" id="show-content" />
             <span>Show extracted content (CP &amp; CO)</span>
           </label>
+        </div>
+      </section>
+
+      <!-- Save QA (PLAN F2): the record is created ONLY by this button,
+           never by running the tool. -->
+      <section class="form-card save-qa" id="save-qa-card">
+        <div class="save-qa__header">
+          <h3>Save QA</h3>
+          <span>Saves the run's summary. Running the tool never saves anything; run an analysis first.</span>
+        </div>
+        <div class="form-fields-row">
+          <div class="input-group">
+            <label for="save-task-id">Task ID</label>
+            <input type="text" id="save-task-id" placeholder="D-174735" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="input-group">
+            <label for="save-qa-note">Note for the QA Shadow <small style="font-weight:400;color:#6b7280">(optional, only read at save time)</small></label>
+            <input type="text" id="save-qa-note" placeholder="Special specification for this task…" autocomplete="off" />
+          </div>
+        </div>
+        <div class="form-footer save-qa__footer">
+          <button type="button" class="btn-save-qa" id="save-qa-button" onclick="saveQaRecord()" disabled title="Run an analysis first">Save QA</button>
+          <p class="save-qa-message" id="save-qa-message" role="status" aria-live="polite"></p>
         </div>
       </section>
 
@@ -432,6 +493,277 @@
           imagesEl.textContent = cancelMsg;
       }
 
+      // --- SAVE QA (PLAN F2) ---
+      // Every check mirrors into `qaRun` as soon as the tool reports it, so
+      // "Guardar QA" can send the D3 summary of the current run. Checks that
+      // never ran stay "not_run". Nothing here talks to the server: a record
+      // is created only when the button is pressed, never by a run.
+      const QA_CHECK_NAMES = ["h1", "linkStatus", "linksAdded", "textDesktop", "textMobile", "images", "anchors"];
+
+      function createQaRun() {
+        const checks = {};
+        for (const name of QA_CHECK_NAMES) checks[name] = { status: "not_run" };
+        return { version: 1, ranAt: null, checks };
+      }
+
+      let qaRun = createQaRun();
+
+      function setQaCheck(name, check) {
+        qaRun.checks[name] = check;
+        qaRun.ranAt = new Date().toISOString();
+        updateSaveButton();
+      }
+
+      // "Save QA" only makes sense after an analysis ran: there is nothing to
+      // save before that, so the button stays disabled until a check ran.
+      function updateSaveButton() {
+        const button = document.getElementById("save-qa-button");
+        if (!button) return;
+        const ready = Boolean(qaRun.ranAt);
+        button.disabled = !ready;
+        button.title = ready ? "" : "Run an analysis first";
+      }
+
+      // D3 caps: at most 20 items per check, each item at most 200 chars.
+      function qaItemText(value) {
+        const text = String(value ?? "").replace(/\s+/g, " ").trim();
+        return text.length > 200 ? `${text.slice(0, 197)}…` : text;
+      }
+
+      // D32: every check stores `result` (the same line its panel shows, so
+      // the QA Shadow reads what the engineer saw) and one item per finding
+      // with its BUGS.md id and device (D23: "M" only when the finding comes
+      // from the mobile analysis, "D" otherwise). `bugId` is null when the
+      // finding has no single BUGS.md id; the Shadow classifies it (F5).
+      // Type and severity of each bug the tool reports, from the Summary
+      // table of docs/features/qa-records/BUGS.md (D20: every finding carries
+      // its category so the comment line can be built from it).
+      const QA_BUG_INFO = {
+        "FAIL-03": { type: "Images", severity: "Failed" },
+        "FAIL-04": { type: "Images", severity: "Failed" },
+        "FAIL-05": { type: "Links", severity: "Failed" },
+        "FAIL-06": { type: "Links", severity: "Failed" },
+        "FAIL-07": { type: "Links", severity: "Failed" },
+        "FAIL-08": { type: "Anchors", severity: "Failed" },
+        "FAIL-09": { type: "Anchors", severity: "Failed" },
+        "FAIL-10": { type: "H1", severity: "Failed" },
+        "CRIT-01": { type: "Copy", severity: "Critical" },
+      };
+
+      function qaFinding(bugId, device, text) {
+        const info = QA_BUG_INFO[bugId] || { type: null, severity: null };
+        return { bugId, type: info.type, severity: info.severity, device, text: qaItemText(text) };
+      }
+
+      // textDesktop / textMobile (CRIT-01): only the panel's summary line
+      // ("INCOMPLETE — CO lines: 18, present: 15, missing: 3"), not every
+      // missing line, to keep the record light. `total` is the CO lines,
+      // `failed` the ones the page does not have.
+      function recordTextCompareCheck(name, data) {
+        const details = (data && data.details) || [];
+        const total = data && data.co && data.co.lines ? data.co.lines.length : 0;
+        const missing = details.filter((d) => !d.found).length;
+        if (!total) {
+          setQaCheck(name, { status: "not_run" });
+          return;
+        }
+        const complete = !!(data.result && data.result.complete);
+        const result = `${complete ? "COMPLETE" : "INCOMPLETE"} — CO lines: ${total}, present: ${total - missing}, missing: ${missing}`;
+        const device = name === "textMobile" ? "M" : "D";
+        setQaCheck(name, {
+          status: complete ? "pass" : "fail",
+          result,
+          total,
+          failed: missing,
+          items: complete ? [] : [qaFinding("CRIT-01", device, result)],
+        });
+      }
+
+      // h1 mirrors the H1 panel: the same result line and the H1 texts it
+      // found, so a "fail" always says why. `failed` counts the extra H1s
+      // (2 tags → total 2, failed 1). `mobileMismatch` is the cross-device
+      // check the panel reports on its own.
+      function recordQaH1(h1Texts, srOnlyText, mobileMismatch = false) {
+        const texts = Array.isArray(h1Texts) ? h1Texts : [];
+        const count = texts.length;
+        const found = [
+          ...texts.slice(0, 10).map((t) => `H1: ${qaItemText(t)}`),
+          ...(srOnlyText ? [`sr-only: ${qaItemText(srOnlyText)}`] : []),
+        ];
+        let result;
+        if (count === 0) {
+          result = {
+            // Orange in the panel when an sr-only H1 exists; red when there is none.
+            status: srOnlyText ? "warn" : "fail",
+            result: srOnlyText ? "No visible H1 found, only sr-only H1 is present" : "No H1 was found",
+            total: 0,
+            failed: 0,
+            items: [qaFinding(null, "D", srOnlyText ? `Only sr-only H1: ${srOnlyText}` : "No H1 on the page")],
+          };
+        } else if (count > 1) {
+          result = {
+            status: "fail",
+            result: `There are ${count} visible H1s (expected: 1)`,
+            total: count,
+            failed: count - 1,
+            items: texts.slice(0, 20).map((t) => qaFinding("FAIL-10", "D", `H1: ${t}`)),
+          };
+        } else if (srOnlyText && normalizeStr(texts[0]) !== normalizeStr(srOnlyText)) {
+          result = {
+            status: "warn", // orange in the panel, not a failure
+            result: "H1 and sr-only H1 are different",
+            total: 1,
+            failed: 0,
+            items: [qaFinding(null, "D", `H1: ${texts[0]} / sr-only: ${srOnlyText}`)],
+          };
+        } else {
+          result = {
+            status: "pass",
+            result: srOnlyText ? "There is only one H1 and it matches the sr-only H1" : "There is only one visible H1",
+            total: 1,
+            failed: 0,
+            items: [],
+          };
+        }
+        if (mobileMismatch) {
+          result = {
+            ...result,
+            status: "fail",
+            result: `${result.result}; mobile H1 differs from desktop H1`,
+            items: [...result.items, qaFinding(null, "M", "Mobile H1 differs from desktop H1")].slice(0, 20),
+          };
+        }
+        setQaCheck("h1", { ...result, found });
+      }
+
+      // Host without "www.", or "" when the value is not an http(s) URL.
+      function qaHost(value) {
+        try {
+          const u = new URL(String(value || ""));
+          return /^https?:$/.test(u.protocol) ? u.hostname.replace(/^www\./, "").toLowerCase() : "";
+        } catch {
+          return "";
+        }
+      }
+
+      // linkStatus: one item per link that fails, with its text, so the QA
+      // Shadow knows which link it is (D32). Not HTTP 200 → FAIL-06 (broken
+      // link). FAIL-05 (relative link) only when the absolute URL points to
+      // the dealer's own site: BUGS.md "No bug applies" to other domains,
+      // and the ABS badge also marks external, mailto: and tel: links.
+      // Capped at 20 items.
+      function recordQaLinkStatus(entries) {
+        if (!entries.length) {
+          setQaCheck("linkStatus", { status: "not_run" });
+          return;
+        }
+        const pageHost = qaHost(document.getElementById("url").value);
+        const label = (entry) => (entry.text ? ` "${qaItemText(entry.text)}"` : "");
+        const broken = entries.filter((entry) => entry.code !== 200);
+        const absolute = entries.filter(
+          (entry) => entry.isRelative === false && pageHost !== "" && qaHost(entry.url) === pageHost
+        );
+        const failing = new Set([...broken, ...absolute]);
+        const parts = [];
+        if (broken.length) parts.push(`${broken.length} not returning 200`);
+        if (absolute.length) parts.push(`${absolute.length} absolute`);
+        setQaCheck("linkStatus", {
+          status: failing.size ? "fail" : "pass",
+          result: failing.size
+            ? `${failing.size} of ${entries.length} links failed (${parts.join(", ")})`
+            : `All ${entries.length} links returned 200 and are relative`,
+          total: entries.length,
+          failed: failing.size,
+          items: [
+            ...broken.map((entry) => qaFinding("FAIL-06", "D", `${entry.code || "no response"}${label(entry)} ${entry.url}`)),
+            ...absolute.map((entry) => qaFinding("FAIL-05", "D", `Absolute URL${label(entry)} ${entry.url}`)),
+          ].slice(0, 20),
+        });
+      }
+
+      // images: missing alt → FAIL-04, missing title → FAIL-03, one item
+      // per missing attribute so each maps to one BUGS.md id.
+      function recordQaImages(images, error) {
+        if (error || !Array.isArray(images) || images.length === 0) {
+          setQaCheck("images", { status: "not_run" });
+          return;
+        }
+        const failing = images.filter((img) => !img || !img.hasAlt || !img.hasTitle);
+        const items = [];
+        for (const img of failing) {
+          const src = (img && (img.imageUrl || img.src)) || "unknown image";
+          if (!img || !img.hasAlt) items.push(qaFinding("FAIL-04", "D", `Missing alt: ${src}`));
+          if (!img || !img.hasTitle) items.push(qaFinding("FAIL-03", "D", `Missing title: ${src}`));
+        }
+        setQaCheck("images", {
+          status: failing.length ? "fail" : "pass",
+          result: failing.length
+            ? `${failing.length} of ${images.length} images missing alt or title`
+            : `All ${images.length} images have alt and title`,
+          total: images.length,
+          failed: failing.length,
+          items: items.slice(0, 20),
+        });
+      }
+
+      // The record itself: POST only when the button is pressed (D11, D12).
+      async function saveQaRecord() {
+        const taskInput = document.getElementById("save-task-id");
+        const noteInput = document.getElementById("save-qa-note");
+        const message = document.getElementById("save-qa-message");
+        const button = document.getElementById("save-qa-button");
+        const pageUrl = document.getElementById("url").value.trim();
+        const taskId = taskInput.value.trim();
+
+        function showSaveMessage(text, kind) {
+          message.textContent = text;
+          message.className = `save-qa-message${kind ? ` save-qa-message--${kind}` : ""}`;
+        }
+
+        if (!pageUrl) {
+          showSaveMessage("Enter the Target URL first: it is stored with the QA.", "error");
+          return;
+        }
+        if (!taskId) {
+          showSaveMessage("Enter the Task ID, for example D-174735.", "error");
+          return;
+        }
+
+        button.disabled = true;
+        showSaveMessage("Saving…", "");
+        try {
+          const resp = await fetch("/api/qa-records", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ taskId, pageUrl, note: noteInput.value, summary: qaRun }),
+          });
+          const body = await resp.json().catch(() => ({}));
+
+          // Same rule as the rest of the app: only "unauthenticated" sends
+          // the user back to the login screen.
+          if (resp.status === 401 && body?.error === "unauthenticated") {
+            window.location.href = "/login.html";
+            return;
+          }
+          if (resp.status === 201) {
+            showSaveMessage(`QA saved for Task ID ${body.record.taskId}.`, "ok");
+            return;
+          }
+          if (resp.status === 409) {
+            showSaveMessage(
+              body.message || `Task ID ${taskId.toUpperCase()} already exists. Nothing was saved.`,
+              "error"
+            );
+            return;
+          }
+          showSaveMessage(body.message || `Could not save the QA (HTTP ${resp.status}).`, "error");
+        } catch (error) {
+          showSaveMessage(`Could not save the QA: ${error.message}`, "error");
+        } finally {
+          updateSaveButton();
+        }
+      }
+
       // --- TEXT READING ---
 
       async function runTextReading() {
@@ -490,6 +822,8 @@
           };
           compareSummary.textContent = `${badge} — CO lines: ${counts.total}, present: ${counts.present}, missing: ${counts.missing}`;
 
+          recordTextCompareCheck("textDesktop", data);
+
           const lines = renderDetailLines(
             details,
             data.cp && data.cp.lines ? data.cp.lines : [],
@@ -501,6 +835,7 @@
           cpDiv.textContent = `Error: ${error.message}`;
           coDiv.textContent = coInput || "";
           compareSummary.textContent = "Error during comparison";
+          setQaCheck("textDesktop", { status: "not_run" });
         } finally {
           removeAbortController(ac);
         }
@@ -568,6 +903,8 @@
           };
           compareSummary.textContent = `${badge} — CO lines: ${counts.total}, present: ${counts.present}, missing: ${counts.missing}`;
 
+          recordTextCompareCheck("textMobile", data);
+
           const lines = renderDetailLines(
             details,
             data.cp && data.cp.lines ? data.cp.lines : [],
@@ -577,7 +914,10 @@
         } catch (error) {
           if (error.name === "AbortError") return;
           cpDiv.textContent = `Error: ${error.message}`;
+          coDiv.textContent = coInput || "";
           compareSummary.textContent = "Error during mobile comparison";
+          setQaCheck("textMobile", { status: "not_run" });
+
         } finally {
           removeAbortController(ac);
         }
@@ -622,6 +962,7 @@
             if (mobileH1.length) details.push(`Mobile H1: ${mobileH1.map((t) => escapeHtml(t)).join(' | ')}`);
             if (desktopSrOnly) details.push(`Desktop sr-only: ${escapeHtml(desktopSrOnly)}`);
             if (mobileSrOnly) details.push(`Mobile sr-only: ${escapeHtml(mobileSrOnly)}`);
+            recordQaH1(desktopH1, desktopSrOnly, true);
             document.getElementById("h1-summary").textContent = "🔴 Mobile H1 differs from desktop H1";
             document.getElementById("h1-summary").className = "h1-summary status-fail";
             document.getElementById("h1-details").innerHTML = details.join("<br>");
@@ -633,13 +974,14 @@
           if (!anchors.length) {
             anchorsDiv.textContent = "No visible links were found in .ddc-wrapper";
             setTodoItem("todo-link-statuses", false);
+            recordQaLinkStatus([]);
             await renderLinkCheck([], url);
             return;
           }
           anchorsDiv.innerHTML = buildAnchorsTable(anchors);
           // Request HTTP statuses (without a browser)
           try {
-            const statuses = await updateLinkStatuses(anchors.map((a) => a.url));
+            const statuses = await updateLinkStatuses(anchors.map((a) => a.url), anchors);
             const withStatus = anchors.map((a, idx) => ({
               ...a,
               status: statuses[idx] ? statuses[idx].status : 0,
@@ -653,6 +995,9 @@
         } catch (error) {
           if (error.name === "AbortError") return;
           anchorsDiv.textContent = `Error extracting links: ${error.message}`;
+          setQaCheck("h1", { status: "not_run" });
+          setQaCheck("linkStatus", { status: "not_run" });
+          setQaCheck("linksAdded", { status: "not_run" });
         } finally {
           removeAbortController(ac);
         }
@@ -679,8 +1024,10 @@
           if (!resp.ok) throw new Error((data && data.error) || resp.statusText);
           output.innerHTML = renderImageTable(data.images || [], url, data.imageError || null, "Desktop")
             + renderImageTable(data.mobileImages || [], url, data.mobileImageError || null, "Mobile");
+          recordQaImages(data.images, data.imageError);
         } catch (error) {
           if (error.name === "AbortError") return;
+          setQaCheck("images", { status: "not_run" });
           output.innerHTML = renderImageTable([], url, error.message, "Desktop")
             + renderImageTable([], url, error.message, "Mobile");
         } finally {
@@ -692,9 +1039,9 @@
         const raw = (document.getElementById("check-links").value || "").trim();
         const container = document.getElementById("link-check-output");
         if (!container) return;
-        if (!raw) { container.innerHTML = ""; setTodoItem("todo-links-present", false); return; }
+        if (!raw) { container.innerHTML = ""; setTodoItem("todo-links-present", false); setQaCheck("linksAdded", { status: "not_run" }); return; }
         const paths = raw.split("\n").map((l) => l.trim()).filter(Boolean);
-        if (!paths.length) { container.innerHTML = ""; setTodoItem("todo-links-present", false); return; }
+        if (!paths.length) { container.innerHTML = ""; setTodoItem("todo-links-present", false); setQaCheck("linksAdded", { status: "not_run" }); return; }
 
         function resolveRequestedUrl(input, basePageUrl) {
           const rawValue = String(input || "").trim();
@@ -819,6 +1166,18 @@
 
         const found = paths.filter((p) => !!findRelativeMatch(p, entries)).length;
         setTodoItem("todo-links-present", paths.length > 0 && found === paths.length);
+
+        // linksAdded (D3): every requested link the page does not contain.
+        const missingPaths = paths.filter((p) => !findRelativeMatch(p, entries));
+        setQaCheck("linksAdded", {
+          status: missingPaths.length ? "fail" : "pass",
+          result: missingPaths.length
+            ? `${missingPaths.length} of ${paths.length} requested links NOT FOUND`
+            : `All ${paths.length} requested links IN PAGE`,
+          total: paths.length,
+          failed: missingPaths.length,
+          items: missingPaths.slice(0, 20).map((p) => qaFinding("FAIL-07", "D", `${p} — NOT FOUND`)),
+        });
         const badge = found === paths.length
           ? `<span style="color:#16a34a;font-weight:700">${found}/${paths.length} found</span>`
           : `<span style="color:#dc2626;font-weight:700">${found}/${paths.length}</span>`;
@@ -907,7 +1266,7 @@
             `;
       }
 
-      async function updateLinkStatuses(urls) {
+      async function updateLinkStatuses(urls, links = []) {
         const resp = await fetch("/api/link-reading/statuses", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -925,6 +1284,8 @@
         });
         const all200 = statuses.length > 0 && statuses.every((s) => Number(s.status) === 200);
         setTodoItem("todo-link-statuses", all200);
+
+        recordQaLinkStatus(statuses.map((s, idx) => ({ url: urls[idx], code: Number(s.status) || 0, text: links[idx] && links[idx].text, isRelative: links[idx] && links[idx].isRelative })));
         return statuses;
       }
 
@@ -952,6 +1313,8 @@
         const h1Summary = document.getElementById("h1-summary");
         const h1Details = document.getElementById("h1-details");
         const count = h1Texts.length;
+
+        recordQaH1(h1Texts, srOnlyText);
 
         if (count > 1) {
           h1Summary.textContent = `🔴 There are ${count} visible H1s (expected: 1)`;
@@ -1017,9 +1380,11 @@
             throw new Error((data && data.error) || resp.statusText);
           if (data.error) throw new Error(data.error);
           renderAnchorResults(data);
+          recordQaAnchors(data);
         } catch (error) {
           if (error.name === "AbortError") return;
           anchorDiv.textContent = `Error validating anchor links: ${error.message}`;
+          setQaCheck("anchors", { status: "not_run" });
         } finally {
           removeAbortController(ac);
         }
@@ -1063,6 +1428,32 @@
         }
 
         anchorDiv.innerHTML = htmlContent;
+      }
+
+      function recordQaAnchors(data) {
+        const anchors = data.anchors || [];
+        const misconfiguredAnchors = data.misconfiguredAnchors || [];
+        const missingTarget = anchors.filter((anchor) => !anchor.targetExists);
+        const items = [
+          ...misconfiguredAnchors.map((anchor) => qaFinding("FAIL-09", "D", `Misconfigured anchor: ${anchor.href || anchor.text}`)),
+          ...missingTarget.map((anchor) => qaFinding("FAIL-08", "D", `Target missing: ${anchor.href || anchor.text}`)),
+        ];
+        const failures = misconfiguredAnchors.length + missingTarget.length;
+        const issueSummary = [];
+        if (missingTarget.length) issueSummary.push(`${missingTarget.length} without target`);
+        if (misconfiguredAnchors.length) issueSummary.push(`${misconfiguredAnchors.length} misconfigured`);
+
+        setQaCheck("anchors", {
+          status: failures ? "fail" : "pass",
+          result: failures
+            ? `${failures} anchor issues (${issueSummary.join(", ")})`
+            : anchors.length
+              ? `All ${anchors.length} anchors point to an existing section`
+              : "No anchors were found",
+          total: anchors.length + misconfiguredAnchors.length,
+          failed: failures,
+          items: items.slice(0, 20),
+        });
       }
 
       function buildAnchorTable(anchors) {
@@ -1266,6 +1657,10 @@
         };
         document.getElementById(summaryId).textContent =
           `${badge} — CO lines: ${counts.total}, present: ${counts.present}, missing: ${counts.missing}`;
+        recordTextCompareCheck(
+          summaryId === "compare-mobile-summary" ? "textMobile" : "textDesktop",
+          data
+        );
         const lines = renderDetailLines(
           details,
           data.cp && data.cp.lines ? data.cp.lines : [],
@@ -1331,6 +1726,7 @@
             mobile.imageError || null,
             "Mobile",
           );
+          recordQaImages(data.images, data.imageError);
 
           // Desktop CP and CO
           document.getElementById("cp-output").textContent = (desktop.cp && desktop.cp.text) || "";
@@ -1373,6 +1769,7 @@
             if (mobileH1.length) details.push(`Mobile H1: ${mobileH1.map((t) => escapeHtml(t)).join(' | ')}`);
             if (desktopSrOnly) details.push(`Desktop sr-only: ${escapeHtml(desktopSrOnly)}`);
             if (mobileSrOnly) details.push(`Mobile sr-only: ${escapeHtml(mobileSrOnly)}`);
+            recordQaH1(desktopH1, desktopSrOnly, true);
             document.getElementById("h1-summary").textContent = "🔴 Mobile H1 differs from desktop H1";
             document.getElementById("h1-summary").className = "h1-summary status-fail";
             document.getElementById("h1-details").innerHTML = details.join("<br>");
@@ -1385,17 +1782,22 @@
           if (!anchors.length) {
             document.getElementById("anchors-output").textContent = "No visible links were found in .ddc-wrapper";
             setTodoItem("todo-link-statuses", false);
+            recordQaLinkStatus([]);
             await renderLinkCheck([], url);
           } else {
             document.getElementById("anchors-output").innerHTML = buildAnchorsTableWithStatus(anchors);
             const all200 = anchors.length > 0 && anchors.every((a) => Number(a.status) === 200);
             setTodoItem("todo-link-statuses", all200);
+            recordQaLinkStatus(anchors.map((a) => ({ url: a.url, code: Number(a.status) || 0, text: a.text, isRelative: a.isRelative })));
             await renderLinkCheck(anchors, url);
           }
         } catch (error) {
           if (error.name === "AbortError") return;
           document.getElementById("cp-output").textContent = `Error: ${error.message}`;
           document.getElementById("compare-summary").textContent = "Error during full analysis";
+          for (const name of ["textDesktop", "textMobile", "h1", "linkStatus", "linksAdded", "images"]) {
+            setQaCheck(name, { status: "not_run" });
+          }
         } finally {
           removeAbortController(ac);
         }
@@ -1461,6 +1863,16 @@
 
         // Clear the QA checklist
         resetTodoList();
+
+        // Reset the collected summary and the save form (PLAN F2): after a
+        // reset there is no run to save.
+        qaRun = createQaRun();
+        updateSaveButton();
+        document.getElementById("save-task-id").value = "";
+        document.getElementById("save-qa-note").value = "";
+        const saveMessage = document.getElementById("save-qa-message");
+        saveMessage.textContent = "";
+        saveMessage.className = "save-qa-message";
 
         // Close the QA Todo panel
         const todoPanel = document.getElementById("todo-panel");

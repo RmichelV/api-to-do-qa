@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>My QA · QA API Tester</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!-- Main navigation (same markup on every protected page). Groups are
+         native <details> dropdowns; role-only groups ship hidden and
+         auth-bar.js reveals them from /api/auth/me. Hiding is only UX: the
+         server still guards every page (requireRole / requirePageRole). -->
+    <header class="topbar">
+      <div class="topbar__inner">
+        <a class="topbar__brand" href="/">
+          <span aria-hidden="true">🤖</span>
+          <span class="topbar__title">QA API Tester</span>
+        </a>
+
+        <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="app-nav" aria-label="Open navigation">☰</button>
+
+        <nav class="app-nav" id="app-nav" aria-label="Main">
+          <details class="nav-menu">
+            <summary class="nav-menu__trigger">QA</summary>
+            <div class="nav-menu__panel">
+              <a class="nav-menu__item" href="/">Run analysis<small>Check a dealer page</small></a>
+              <a class="nav-menu__item" href="/my-qa.html">My QA<small>Your saved QA this month</small></a>
+            </div>
+          </details>
+
+          <details class="nav-menu" data-roles="qa_shadow" hidden>
+            <summary class="nav-menu__trigger">Review</summary>
+            <div class="nav-menu__panel">
+              <a class="nav-menu__item" href="/shadow.html">Queue<small>Take a pending QA</small></a>
+              <a class="nav-menu__item" href="/shadow-history.html">History<small>QA you closed</small></a>
+            </div>
+          </details>
+
+          <details class="nav-menu" data-roles="admin" hidden>
+            <summary class="nav-menu__trigger">Admin</summary>
+            <div class="nav-menu__panel">
+              <a id="auth-users" class="nav-menu__item" href="/admin-users.html" hidden>Users<small>Accounts and roles</small></a>
+              <a class="nav-menu__item" href="/admin-qa.html">All QA<small>Month list and CSV</small></a>
+            <a id="auth-upload-csv" class="nav-menu__item" href="/upload-csv.html" hidden>Upload CSV File</a>
+            </div>
+          </details>
+        </nav>
+        <details class="nav-menu nav-menu--user">
+          <summary class="nav-menu__trigger nav-menu__trigger--user">
+            <span id="auth-user-name" class="topbar__user">Account</span>
+          </summary>
+          <div class="nav-menu__panel nav-menu__panel--right">
+            <p class="nav-menu__meta" id="auth-user-role"></p>
+            <a id="auth-change-password" class="nav-menu__item" href="/change-password.html">Change password</a>
+            <button id="auth-logout" type="button" class="nav-menu__item nav-menu__item--danger">Logout</button>
+          </div>
+        </details>
+      </div>
+    </header>
+
+    <main class="admin-main">
+      <div class="admin-card">
+        <h1 class="auth-title">My QA</h1>
+        <p class="auth-subtitle">
+          Your saved QA tasks for the current month (cut in Bolivia time). After saving, the only
+          thing you can change is the Task ID — the note and the summary are fixed, and once the QA
+          Shadow closes the QA nothing can be edited anymore.
+        </p>
+
+        <p id="mq-error" class="auth-error" role="alert" hidden></p>
+        <p id="mq-success" class="auth-success" role="status" hidden></p>
+
+        <section class="admin-section" aria-labelledby="mq-list-title">
+          <div class="admin-section__header">
+            <h2 id="mq-list-title" class="admin-subtitle">Saved QA this month</h2>
+            <button type="button" id="mq-refresh" class="ctrl-btn ctrl-btn--link">Refresh</button>
+          </div>
+          <div class="admin-table-wrap">
+            <table class="admin-table" id="mq-table">
+              <thead>
+                <tr>
+                  <th scope="col">Task ID</th>
+                  <th scope="col">Page</th>
+                  <th scope="col">Saved</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody id="mq-records"></tbody>
+            </table>
+          </div>
+          <p id="mq-empty" class="admin-empty" hidden>
+            Nothing saved this month yet. Run the tool and press “Save QA” to save one.
+          </p>
+        </section>
+      </div>
+    </main>
+
+    <!-- D33: the saved QA, read-only. F6 adds the Shadow's review below —
+         only for a CLOSED QA (D10), always rendered with textContent — and
+         the "Download PDF" button built from exactly this content. -->
+    <dialog class="help-dialog" id="mq-view-dialog" aria-labelledby="mq-view-title">
+      <div class="help-dialog__header">
+        <h2 id="mq-view-title">QA</h2>
+        <button class="help-dialog__close" type="button" id="mq-view-close" aria-label="Close">x</button>
+      </div>
+
+      <!-- Everything the dialog shows (and therefore everything the PDF
+           copies): the header of the dialog stays out of the report. -->
+      <div id="mq-view-body">
+        <p id="mq-view-url" class="admin-note"></p>
+
+        <section class="myqa-view__block" aria-labelledby="mq-view-note-title">
+          <h3 id="mq-view-note-title" class="admin-subtitle">Note for the QA Shadow</h3>
+          <p id="mq-view-note" class="myqa-view__note"></p>
+        </section>
+
+        <section class="myqa-view__block" aria-labelledby="mq-view-summary-title">
+          <h3 id="mq-view-summary-title" class="admin-subtitle">Saved summary</h3>
+          <div id="mq-view-sections"></div>
+        </section>
+
+        <!-- F6: the review of the QA Shadow (D10) — status, comment and the
+             manual checklist with the N/A marks of D26/D27. Hidden while
+             the QA is open, so the dialog shows exactly the summary. -->
+        <section class="myqa-view__block" id="mq-view-review" aria-labelledby="mq-view-review-title" hidden>
+          <h3 id="mq-view-review-title" class="admin-subtitle">QA Shadow review</h3>
+          <p class="myqa-view__note">QA Status: <span id="mq-view-status" class="admin-badge admin-badge--closed"></span></p>
+          <p class="myqa-view__note">QA Comment:</p>
+          <p id="mq-view-comment" class="myqa-view__note"></p>
+          <h4 class="admin-subtitle">Manual checklist</h4>
+          <div id="mq-view-checklist"></div>
+        </section>
+      </div>
+
+      <!-- F6: only a closed QA can be downloaded (the button is hidden for
+           an open one) and the PDF is built from #mq-view-body. -->
+      <div class="qa-actions" id="mq-view-actions" hidden>
+        <button type="button" id="mq-view-pdf" class="ctrl-btn ctrl-btn--pdf">Download PDF</button>
+      </div>
+    </dialog>
+
+    <!-- Same bundle index.html loads for its own report. -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="auth-bar.js" defer></script>
+    <script src="qa-view.js" defer></script>
+    <script src="my-qa.js" defer></script>
+  </body>
+</html>

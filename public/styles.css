@@ -50,11 +50,6 @@ body {
 
 .topbar__title { font-size: 1rem; }
 
-.topbar__nav {
-  display: flex;
-  gap: 0.4rem;
-}
-
 .ctrl-btn {
   padding: 0.3rem 0.75rem;
   font-size: 0.76rem;
@@ -75,16 +70,6 @@ body {
 .ctrl-btn--pdf   { background: #16a34a; }
 .ctrl-btn--todo  { background: #0ea5e9; }
 
-/* ── Auth top bar (T7) ── */
-.topbar__auth {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-left: 0.75rem;
-  padding-left: 0.75rem;
-  border-left: 1px solid #e5e7eb;
-}
-
 .topbar__user {
   font-size: 0.76rem;
   font-weight: 600;
@@ -103,6 +88,149 @@ body {
 }
 
 .ctrl-btn--logout { background: #dc2626; }
+/* ── Main navigation (shared by every protected page) ── */
+/* Anchor targets (e.g. Review › History) clear the fixed top bar. */
+h2[id], section[id] { scroll-margin-top: 72px; }
+a.topbar__brand { text-decoration: none; flex-shrink: 0; }
+.topbar__inner { gap: 1rem; justify-content: flex-start; }
+
+.app-nav { display: flex; align-items: center; gap: 0.25rem; flex: 1; }
+
+.nav-menu { position: relative; }
+.nav-menu > summary { list-style: none; }
+.nav-menu > summary::-webkit-details-marker { display: none; }
+
+.nav-menu__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.7rem;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #374151;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.nav-menu__trigger::after {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  opacity: 0.55;
+  transition: transform 0.15s;
+}
+.nav-menu[open] > .nav-menu__trigger::after { transform: translateY(1px) rotate(225deg); }
+.nav-menu__trigger:hover,
+.nav-menu[open] > .nav-menu__trigger { background: #f3f4f6; color: #111827; }
+.nav-menu__trigger:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+/* The group of the page on screen. */
+.nav-menu--current > .nav-menu__trigger { color: #1d4ed8; box-shadow: inset 0 -2px 0 #2563eb; border-radius: 6px 6px 0 0; }
+
+.nav-menu__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 15rem;
+  padding: 0.35rem;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+  z-index: 120;
+}
+.nav-menu__panel--right { left: auto; right: 0; }
+
+.nav-menu__item {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #111827;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.nav-menu__item small { display: block; font-size: 0.74rem; font-weight: 400; color: #6b7280; }
+.nav-menu__item:hover,
+.nav-menu__item:focus-visible { background: #eff6ff; color: #1d4ed8; outline: none; }
+.nav-menu__item[aria-current="page"] { background: #eff6ff; color: #1d4ed8; }
+.nav-menu__item--danger { color: #b91c1c; }
+.nav-menu__item--danger:hover,
+.nav-menu__item--danger:focus-visible { background: #fef2f2; color: #991b1b; }
+
+.nav-menu__meta {
+  padding: 0.4rem 0.65rem 0.5rem;
+  margin-bottom: 0.25rem;
+  border-bottom: 1px solid #f3f4f6;
+  font-size: 0.74rem;
+  color: #6b7280;
+  overflow-wrap: anywhere;
+}
+
+/* The user's menu, always at the far right. */
+.nav-menu--user { margin-left: auto; }
+.nav-menu__trigger--user {
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+  padding: 0.3rem 0.75rem;
+}
+.nav-menu__trigger--user .topbar__user { max-width: 10rem; }
+
+/* Page-only actions (the analysis tool), separated from the navigation. */
+.page-actions {
+  display: flex;
+  gap: 0.35rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid #e5e7eb;
+}
+
+.nav-toggle {
+  display: none;
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  border-radius: 6px;
+  padding: 0.25rem 0.55rem;
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+
+@media (max-width: 860px) {
+  .nav-toggle { display: inline-block; order: 2; }
+  .nav-menu--user { order: 3; }
+  .page-actions { order: 4; border-left: 0; padding-left: 0; }
+  .app-nav {
+    display: none;
+    position: fixed;
+    top: 56px;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 0.5rem;
+    background: #fff;
+    border-bottom: 1px solid #e5e7eb;
+    box-shadow: 0 12px 24px rgba(15, 23, 42, 0.12);
+  }
+  .app-nav.app-nav--open { display: flex; }
+  .app-nav .nav-menu__panel { position: static; box-shadow: none; border: 0; padding: 0 0 0.4rem 0.75rem; }
+  .app-nav .nav-menu__trigger { width: 100%; }
+}
+
+@media (max-width: 600px) {
+  .page-actions .ctrl-btn { padding: 0.25rem 0.45rem; }
+  .nav-menu__trigger--user .topbar__user { max-width: 6rem; }
+}
+
 
 /* ── Auth screens (T7): login and change-password ── */
 body.auth-body {
@@ -274,6 +402,9 @@ body.auth-body {
    change-password screens keep their current look. */
 .admin-card input[type="email"],
 .admin-card input[type="password"],
+.admin-card input[type="text"],
+.admin-card input[type="month"],
+.admin-card input[type="date"],
 .admin-card select {
   width: 100%;
   padding: 0.6rem 0.8rem;
@@ -289,6 +420,9 @@ body.auth-body {
 
 .admin-card input[type="email"]:focus,
 .admin-card input[type="password"]:focus,
+.admin-card input[type="text"]:focus,
+.admin-card input[type="month"]:focus,
+.admin-card input[type="date"]:focus,
 .admin-card select:focus {
   border-color: #2563eb;
   background: #fff;
@@ -313,6 +447,10 @@ body.auth-body {
 }
 
 .admin-table thead th {
+  /* Headers never break mid-word ("ACTIO N"): the column is at least as
+     wide as its title, so its buttons fit. */
+  white-space: nowrap;
+  overflow-wrap: normal;
   background: #f8f9fb;
   font-size: 0.72rem;
   font-weight: 600;
@@ -337,6 +475,184 @@ body.auth-body {
 
 .admin-badge--on  { background: #dcfce7; color: #166534; }
 .admin-badge--off { background: #fee2e2; color: #991b1b; }
+/* F3 "Mis QA": a QA closed by the QA Shadow is no longer editable. */
+.admin-badge--closed { background: #e5e7eb; color: #374151; }
+
+.myqa-task-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; }
+
+/* F3 D33: read-only view of a saved QA (summary per section + the note). */
+#mq-view-dialog { width: min(980px, calc(100vw - 2rem)); padding: 1.4rem 1.6rem; }
+#mq-view-dialog .help-dialog__header h2 { font-size: 1.15rem; }
+
+/* ── QA lists and summaries (Mis QA + QA Shadow) ── */
+/* Cells that must never break mid-word ("Clo sed", "Ve r"). */
+.admin-table .qa-nowrap { white-space: nowrap; overflow-wrap: normal; width: 1%; }
+.qa-actions { display: flex; gap: 0.4rem; align-items: center; flex-wrap: nowrap; }
+.qa-actions--below { margin-top: 0.35rem; }
+
+/* A page URL inside a cell: one line, cut with an ellipsis, full URL in the tooltip. */
+.qa-url {
+  display: inline-block;
+  max-width: 34rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  color: #2563eb;
+}
+.qa-url--full { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+
+.qa-overview { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0 0 0.75rem; }
+
+/* Sections in a responsive grid: two columns when the dialog is wide. */
+.qa-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+  gap: 0.6rem;
+  align-items: start;
+}
+.qa-sections .myqa-section { margin-top: 0; }
+
+.qa-chip {
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  border-radius: 4px;
+  background: #f3f4f6;
+  color: #374151;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.qa-chip--id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #e0e7ff; color: #3730a3; }
+.qa-chip--critical { background: #991b1b; color: #fff; }
+.qa-chip--failed { background: #fee2e2; color: #991b1b; }
+.qa-chip--opportunity { background: #dbeafe; color: #1e40af; }
+.qa-chip--passed { background: #dcfce7; color: #166534; }
+.qa-chip--warn { background: #ffedd5; color: #9a3412; }
+.admin-badge--warn { background: #ffedd5; color: #9a3412; }
+.qa-chip--device { background: #f1f5f9; color: #475569; }
+
+.qa-finding { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem; }
+.qa-finding__text { overflow-wrap: anywhere; }
+.myqa-findings { list-style: none; padding-left: 0; }
+.myqa-findings li { padding: 0.3rem 0; border-top: 1px dashed #e5e7eb; }
+.myqa-findings li:first-child { border-top: 0; }
+
+/* Segmented choice (Passed / Bug / N/A, and the device M / D / M/D). */
+.qa-seg { display: inline-flex; border: 1px solid #d1d5db; border-radius: 6px; overflow: hidden; }
+.qa-seg label { position: relative; cursor: pointer; }
+.qa-seg input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.qa-seg span {
+  display: block;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #4b5563;
+  background: #fff;
+  white-space: nowrap;
+}
+.qa-seg label + label span { border-left: 1px solid #d1d5db; }
+.qa-seg span:hover { background: #f3f4f6; }
+.qa-seg input:focus-visible + span { outline: 2px solid #2563eb; outline-offset: -2px; }
+.qa-seg input:checked + span { background: #2563eb; color: #fff; }
+.qa-seg input[value="passed"]:checked + span { background: #16a34a; }
+.qa-seg input[value="bug"]:checked + span { background: #dc2626; }
+.qa-seg input[value="n/a"]:checked + span { background: #6b7280; }
+.qa-seg--device span { padding: 0.3rem 0.55rem; }
+.qa-device-hint { font-size: 0.75rem; color: #9ca3af; }
+
+/* All QA (Admin): fixed columns, one line per cell, long text cut with an
+   ellipsis (full text in the tooltip). On a narrow screen the table scrolls
+   sideways inside .admin-table-wrap instead of crushing its columns. */
+.qa-admin-table { table-layout: fixed; min-width: 62rem; }
+.qa-admin-table th,
+.qa-admin-table td {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  vertical-align: middle;
+}
+.qa-admin-table .qa-col-id { width: 7.5rem; }
+.qa-admin-table .qa-col-owner { width: 11rem; }
+.qa-admin-table .qa-col-date { width: 8.5rem; }
+.qa-admin-table .qa-col-person { width: 9.5rem; }
+.qa-admin-table .qa-col-status { width: 12rem; }
+.qa-admin-table .qa-url { display: block; max-width: 100%; }
+.qa-admin-table .qa-nowrap { width: auto; }
+
+/* F8 / D40: "Delete this month" and its confirmation. */
+.ctrl-btn:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
+.qa-danger-dialog { width: min(520px, calc(100vw - 2rem)); }
+.qa-danger-dialog__warning {
+  padding: 0.7rem 0.8rem;
+  border-left: 3px solid #dc2626;
+  background: #fef2f2;
+  color: #7f1d1d;
+}
+.qa-danger-dialog .input-group { margin-top: 0.9rem; }
+.qa-danger-dialog input[type="text"] {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font: inherit;
+}
+.qa-danger-dialog__actions { justify-content: flex-end; margin-top: 1rem; }
+
+/* A row of filter fields with its buttons aligned to the inputs, not the labels. */
+.admin-row.qa-filter-row { align-items: flex-end; margin-bottom: 0.75rem; }
+.qa-filter-row .input-group { margin-bottom: 0; }
+.qa-filter-row .ctrl-btn { height: 2.625rem; display: inline-flex; align-items: center; }
+
+/* Manual checklist: the item text takes the rest, Result and Device keep a
+   fixed, readable width so the device buttons are never squeezed. */
+.qa-checklist { table-layout: fixed; }
+.qa-checklist th:nth-child(2), .qa-checklist td:nth-child(2) { width: 15rem; }
+.qa-checklist th:nth-child(3), .qa-checklist td:nth-child(3) { width: 11rem; }
+.qa-checklist th:nth-child(4), .qa-checklist td:nth-child(4) { width: 15rem; }
+.qa-shot-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.78rem;
+}
+.qa-shot-input:focus { outline: 2px solid #2563eb; outline-offset: -1px; border-color: #2563eb; }
+.qa-shot-link { font-size: 0.78rem; font-weight: 600; color: #2563eb; white-space: nowrap; }
+.qa-checklist .qa-nowrap { width: auto; }
+.qa-checklist td { vertical-align: middle; }
+.qa-checklist .qa-seg span { padding: 0.4rem 0.8rem; font-size: 0.8rem; }
+.qa-checklist .qa-seg--device span { padding: 0.4rem 0.75rem; }
+.myqa-view__block + .myqa-view__block { margin-top: 1.1rem; }
+.myqa-view__note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.myqa-section {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fafbfc;
+  padding: 0.6rem 0.75rem;
+  margin-top: 0.6rem;
+}
+.myqa-section:first-child { margin-top: 0; }
+.myqa-section h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  margin: 0 0 0.35rem;
+}
+.myqa-section__name { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; }
+.myqa-section__result { font-size: 0.8rem; color: #374151; margin: 0; }
+.myqa-findings { margin: 0.4rem 0 0; padding-left: 1.1rem; font-size: 0.78rem; color: #111827; }
+.myqa-findings li { margin-bottom: 0.15rem; overflow-wrap: anywhere; }
 
 .admin-row { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
 .admin-row select { max-width: 9.5rem; }
@@ -652,6 +968,61 @@ textarea {
   accent-color: #2563eb;
   cursor: pointer;
 }
+
+/* ── Save QA (PLAN F2) ── */
+.save-qa__header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.save-qa__header h3 {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #111827;
+}
+
+.save-qa__header span {
+  font-size: 0.78rem;
+  color: #6b7280;
+}
+
+.save-qa__footer {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.btn-save-qa {
+  padding: 0.7rem 1.4rem;
+  background: #2563eb;
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 0.92rem;
+  font-weight: 700;
+  font-family: inherit;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.25);
+  transition: filter 0.15s, transform 0.1s;
+}
+
+.btn-save-qa:hover:not(:disabled) { filter: brightness(1.08); }
+.btn-save-qa:active:not(:disabled) { transform: scale(0.99); }
+.btn-save-qa:disabled { opacity: 0.6; cursor: wait; }
+
+.save-qa-message {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #6b7280;
+}
+
+.save-qa-message--ok    { color: #16a34a; }
+.save-qa-message--error { color: #dc2626; }
 
 .btn-run-all {
   flex: 1;
@@ -1099,6 +1470,4 @@ mark.diff-ins {
 @media (max-width: 480px) {
   .topbar__title { font-size: 0.9rem; }
   .ctrl-btn { padding: 0.25rem 0.5rem; font-size: 0.7rem; }
-  .topbar__user { display: none; }
-  .topbar__auth { margin-left: 0.4rem; padding-left: 0.4rem; }
 }

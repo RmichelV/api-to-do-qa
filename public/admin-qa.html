@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>All QA · QA API Tester</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!-- Main navigation (same markup on every protected page). Groups are
+         native <details> dropdowns; role-only groups ship hidden and
+         auth-bar.js reveals them from /api/auth/me. Hiding is only UX: the
+         server still guards every page (requireRole / requirePageRole). -->
+    <header class="topbar">
+      <div class="topbar__inner">
+        <a class="topbar__brand" href="/">
+          <span aria-hidden="true">🤖</span>
+          <span class="topbar__title">QA API Tester</span>
+        </a>
+
+        <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="app-nav" aria-label="Open navigation">☰</button>
+
+        <nav class="app-nav" id="app-nav" aria-label="Main">
+          <details class="nav-menu">
+            <summary class="nav-menu__trigger">QA</summary>
+            <div class="nav-menu__panel">
+              <a class="nav-menu__item" href="/">Run analysis<small>Check a dealer page</small></a>
+              <a class="nav-menu__item" href="/my-qa.html">My QA<small>Your saved QA this month</small></a>
+            </div>
+          </details>
+
+          <details class="nav-menu" data-roles="qa_shadow" hidden>
+            <summary class="nav-menu__trigger">Review</summary>
+            <div class="nav-menu__panel">
+              <a class="nav-menu__item" href="/shadow.html">Queue<small>Take a pending QA</small></a>
+              <a class="nav-menu__item" href="/shadow-history.html">History<small>QA you closed</small></a>
+            </div>
+          </details>
+
+          <details class="nav-menu" data-roles="admin" hidden>
+            <summary class="nav-menu__trigger">Admin</summary>
+            <div class="nav-menu__panel">
+              <a id="auth-users" class="nav-menu__item" href="/admin-users.html" hidden>Users<small>Accounts and roles</small></a>
+              <a class="nav-menu__item" href="/admin-qa.html">All QA<small>Month list and CSV</small></a>
+            <a id="auth-upload-csv" class="nav-menu__item" href="/upload-csv.html" hidden>Upload CSV File</a>
+            </div>
+          </details>
+        </nav>
+        <details class="nav-menu nav-menu--user">
+          <summary class="nav-menu__trigger nav-menu__trigger--user">
+            <span id="auth-user-name" class="topbar__user">Account</span>
+          </summary>
+          <div class="nav-menu__panel nav-menu__panel--right">
+            <p class="nav-menu__meta" id="auth-user-role"></p>
+            <a id="auth-change-password" class="nav-menu__item" href="/change-password.html">Change password</a>
+            <button id="auth-logout" type="button" class="nav-menu__item nav-menu__item--danger">Logout</button>
+          </div>
+        </details>
+      </div>
+    </header>
+
+    <!-- PLAN F7 (D16, D17, D35, D36): the Admin's read-only list of every QA
+         saved in a month (Bolivia time, D13) and its CSV. Nothing here edits,
+         reopens or changes a Task ID. -->
+    <main class="admin-main">
+      <div class="admin-card">
+        <h1 class="auth-title">All QA</h1>
+        <p class="auth-subtitle">
+          Every QA saved in the chosen month, read-only. Download the CSV any time, also for the
+          month in progress.
+        </p>
+
+        <p id="aq-error" class="auth-error" role="alert" hidden></p>
+        <p id="aq-success" class="auth-success" role="status" hidden></p>
+
+        <section class="admin-section" aria-labelledby="aq-list-title">
+          <div class="admin-section__header">
+            <h2 id="aq-list-title" class="admin-subtitle">QA of the month</h2>
+            <div class="qa-actions">
+              <a id="aq-download" class="ctrl-btn ctrl-btn--pdf" href="/api/qa-records/admin/export.csv">Download CSV</a>
+              <button type="button" id="aq-delete" class="ctrl-btn ctrl-btn--stop" disabled>Delete this month</button>
+            </div>
+          </div>
+          <div class="admin-row qa-filter-row">
+            <div class="input-group">
+              <label for="aq-month">Month</label>
+              <input type="month" id="aq-month" />
+            </div>
+            <button type="button" id="aq-load" class="ctrl-btn ctrl-btn--link">Show</button>
+          </div>
+          <p id="aq-count" class="admin-note"></p>
+          <div class="admin-table-wrap">
+            <table class="admin-table qa-admin-table">
+              <colgroup>
+                <col class="qa-col-id" />
+                <col class="qa-col-link" />
+                <col class="qa-col-owner" />
+                <col class="qa-col-date" />
+                <col class="qa-col-date" />
+                <col class="qa-col-person" />
+                <col class="qa-col-status" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">ID</th>
+                  <th scope="col">CMS Link</th>
+                  <th scope="col">Owner</th>
+                  <th scope="col">Saved</th>
+                  <th scope="col">Completed</th>
+                  <th scope="col">Completed by</th>
+                  <th scope="col">QA Status</th>
+                </tr>
+              </thead>
+              <tbody id="aq-rows"></tbody>
+            </table>
+          </div>
+          <p id="aq-empty" class="admin-empty" hidden>No QA was saved in this month.</p>
+        </section>
+      </div>
+    </main>
+
+    <!-- F8 / D40: deleting a month is permanent. Only a month that already
+         ended, only after typing the month again. Logged with who and when. -->
+    <dialog class="help-dialog qa-danger-dialog" id="aq-delete-dialog" aria-labelledby="aq-delete-title">
+      <div class="help-dialog__header">
+        <h2 id="aq-delete-title">Delete the QA of <span id="aq-delete-month"></span>?</h2>
+        <button class="help-dialog__close" type="button" id="aq-delete-close" aria-label="Close">x</button>
+      </div>
+      <p class="qa-danger-dialog__warning">
+        This permanently deletes <strong id="aq-delete-count"></strong> saved in this month, with their
+        reviews and bugs. It cannot be undone.
+      </p>
+      <p id="aq-delete-open" class="admin-note" hidden></p>
+      <p class="admin-note">
+        Download the CSV first if you need a copy. The deletion is recorded with your name and the date.
+      </p>
+      <div class="input-group">
+        <label for="aq-delete-confirm">Type <strong id="aq-delete-expected"></strong> to confirm</label>
+        <input type="text" id="aq-delete-confirm" autocomplete="off" spellcheck="false" />
+      </div>
+      <p id="aq-delete-error" class="auth-error" role="alert" hidden></p>
+      <div class="qa-actions qa-danger-dialog__actions">
+        <button type="button" id="aq-delete-cancel" class="ctrl-btn ctrl-btn--reset">Cancel</button>
+        <button type="button" id="aq-delete-submit" class="ctrl-btn ctrl-btn--stop" disabled>Delete permanently</button>
+      </div>
+    </dialog>
+
+    <script src="auth-bar.js" defer></script>
+    <script src="qa-view.js" defer></script>
+    <script src="admin-qa.js" defer></script>
+  </body>
+</html>

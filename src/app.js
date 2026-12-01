@@ -9,6 +9,7 @@ import fullAnalysisRoutes from './routes/fullAnalysisRoutes.js'
 import qaExcelRoutes from './routes/qaExcelRoutes.js'
 import authRoutes from './routes/authRoutes.js'
 import adminUserRoutes from './routes/adminUserRoutes.js'
+import qaRecordRoutes from './routes/qaRecordRoutes.js'
 import { activeBrowsers } from './services/textReadingService.js'
 import { activeBrowsersMobile } from './services/textReadingMobileService.js'
 import { activeBrowsersLink } from './services/linkReadingService.js'
@@ -20,7 +21,7 @@ import { sessionMiddleware } from './middleware/sessionMiddleware.js'
 import { publicAllowList } from './middleware/publicAllowList.js'
 import { requireAuth } from './middleware/requireAuth.js'
 import { requireRole } from './middleware/requireRole.js'
-import { requireAdminPage } from './middleware/requireAdminPage.js'
+import { requireAdminPage, requirePageRole } from './middleware/requireAdminPage.js'
 import { requirePasswordChanged } from './middleware/requirePasswordChanged.js'
 import { originCheck } from './middleware/originCheck.js'
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js'
@@ -68,6 +69,14 @@ export function createApp({ config, pool }) {
   app.use('/api/admin/users', requireRole('admin'), adminUserRoutes({ pool }));
   app.use('/api/admin/qa-excel', requireRole('admin'), qaExcelRoutes);
 
+  // §6 step 9b: save a QA (PLAN F2) and the Shadow's review routes (F5).
+  // Behind requireAuth + requirePasswordChanged. POST /, GET /mine and
+  // PATCH /:id have NO role guard on purpose — qa_engineer and qa_shadow
+  // both save their own records (D5) and the owner comes from the session.
+  // The F5 routes inside the same router carry requireRole('qa_shadow')
+  // themselves, so the guard only covers what it must (D6, D14).
+  app.use('/api/qa-records', qaRecordRoutes({ pool }));
+
   // §6 step 10: existing QA routers, contract unchanged (S12).
   app.use('/api/text-reading', textReadingRoutes);
   app.use('/api/text-reading-mobile', textReadingMobileRoutes);
@@ -99,10 +108,28 @@ export function createApp({ config, pool }) {
   app.use(requireAdminPage([
     '/admin-users.html',
     '/admin-users.js',
+    '/admin-qa.html',
+    '/admin-qa.js',
     '/upload-csv.html',
     '/upload-csv.js',
     '/csv-header.js',
   ]));
+  // PLAN F4: the Shadow screen is qa_shadow-only (D6: the Admin assigns the
+  // role weekly). Same shape as the admin gate — a session with any other
+  // role answers 403 even typing the URL. Fase 6b (D36) splits the area into
+  // three pages (Queue, Review, History); their scripts are assets of those
+  // pages, so they are gated with them.
+  app.use(
+    requirePageRole('qa_shadow', [
+      '/shadow.html',
+      '/shadow-review.html',
+      '/shadow-history.html',
+      '/shadow-common.js',
+      '/shadow-queue.js',
+      '/shadow-review.js',
+      '/shadow-history.js',
+    ])
+  );
   app.use(express.static(PUBLIC_DIR, { index: false }));
   app.get('/', (req, res) => {
     res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
