@@ -121,6 +121,7 @@ export const scrapePageContent = async (url) => {
     if (t) h1Texts.push(t);
   });
   const srOnlyEl = $('h1.sr-only').first();
+  const srOnlyCount = $('h1.sr-only').length;
   const srOnlyText = srOnlyEl.length ? srOnlyEl.text().trim() || null : null;
 
   const wrapper = $('.ddc-wrapper').first();
@@ -141,7 +142,7 @@ export const scrapePageContent = async (url) => {
     anchors.push({ text, url: absUrl, originalHref: href, isRelative });
   });
 
-  return { rawText, h1Texts, srOnlyText, anchors };
+  return { rawText, h1Texts, srOnlyText, srOnlyCount, anchors };
 };
 
 const extractPageImages = ($, { allowBodyFallback = false } = {}) => {
@@ -245,9 +246,10 @@ export const scrapeH1DataMobile = async (url) => {
     if (t) h1Texts.push(t);
   });
   const srOnlyEl = $('h1.sr-only').first();
+  const srOnlyCount = $('h1.sr-only').length;
   const srOnlyText = srOnlyEl.length ? srOnlyEl.text().trim() || null : null;
 
-  return { h1Texts, srOnlyText };
+  return { h1Texts, srOnlyText, srOnlyCount };
 };
 
 /**

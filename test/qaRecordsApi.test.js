@@ -236,7 +236,7 @@ test('a second save with the same Task ID answers 409 and leaves the first intac
   assert.equal((await qaRecordRepository.list(pool)).length, 1);
 });
 
-test('the Task ID is normalized to uppercase (D22)', { skip: skipReason }, async (t) => {
+test('D and MS Task IDs are accepted and normalized to uppercase', { skip: skipReason }, async (t) => {
   const { base, pool, cookie } = await seedAndLogin(t);
 
   const response = await request(base, 'POST', '/api/qa-records', saveBody({ taskId: 'd-174735' }), cookieHeader(cookie));
@@ -244,11 +244,16 @@ test('the Task ID is normalized to uppercase (D22)', { skip: skipReason }, async
   assert.equal(response.status, 201);
   assert.equal((await response.json()).record.taskId, 'D-174735');
   assert.equal((await qaRecordRepository.findByTaskId(pool, 'D-174735')).task_id, 'D-174735');
+
+  const msResponse = await request(base, 'POST', '/api/qa-records', saveBody({ taskId: 'ms123434543' }), cookieHeader(cookie));
+  assert.equal(msResponse.status, 201);
+  assert.equal((await msResponse.json()).record.taskId, 'MS123434543');
+  assert.equal((await qaRecordRepository.findByTaskId(pool, 'MS123434543')).task_id, 'MS123434543');
 });
 
-test('invalid Task IDs are rejected with 400 (D22: one letter, a dash and numbers)', { skip: skipReason }, async (t) => {
+test('invalid Task IDs are rejected with 400', { skip: skipReason }, async (t) => {
   const { base, cookie } = await seedAndLogin(t);
-  const invalid = ['174735', 'D174735', 'D-', '-1', 'D-174735abc', 'D-17.4735', 'DA-174735', '   ', 42, null];
+  const invalid = ['174735', 'D174735', 'D-', '-1', 'D-174735abc', 'D-17.4735', 'DA-174735', 'MS', 'MS-123', 'MS123abc', '   ', 42, null];
 
   for (const taskId of invalid) {
     const response = await request(base, 'POST', '/api/qa-records', saveBody({ taskId }), cookieHeader(cookie));

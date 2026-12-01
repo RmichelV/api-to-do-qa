@@ -11,7 +11,7 @@
 // exactly what the dialog shows. Every string reaches the DOM through
 // textContent: summaries, notes and server messages are user data.
 const API = '/api/qa-records/mine';
-const TASK_ID_PATTERN = /^[A-Za-z]-\d+$/;
+const TASK_ID_PATTERN = /^(?:[A-Z]-\d+|MS\d+)$/i;
 
 const errorBox = document.getElementById('mq-error');
 const successBox = document.getElementById('mq-success');
@@ -175,7 +175,7 @@ async function patchTaskId(record, rawTaskId, saveButton, cancelButton) {
   const taskId = rawTaskId.trim().toUpperCase();
   clearFeedback();
   if (!TASK_ID_PATTERN.test(taskId)) {
-    showError('A Task ID looks like D-147856: one letter, a dash and numbers.');
+    showError('A Task ID looks like D-147856 or MS123434543.');
     return;
   }
 

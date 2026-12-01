@@ -32,10 +32,9 @@ import {
   statusAndCommentFromBugs,
 } from './qaBugCatalog.js';
 
-// D22: one letter, a dash and numbers, e.g. "D-147856" (the numbers may grow
-// in length). Stored uppercase so `d-147856` and `D-147856` are the same
-// Task ID.
-const TASK_ID_PATTERN = /^[A-Za-z]-\d+$/;
+// Accept the existing letter-dash format and MS followed directly by digits.
+// Stored uppercase so IDs are normalized consistently.
+const TASK_ID_PATTERN = /^(?:[A-Z]-\d+|MS\d+)$/i;
 const MAX_TASK_ID_LENGTH = 50; // column task_id VARCHAR(50)
 const MAX_PAGE_URL_LENGTH = 2048; // column page_url VARCHAR(2048)
 const MAX_NOTE_LENGTH = 2000; // bounded so a note never blows up TEXT
@@ -82,14 +81,14 @@ function assertPageUrl(value) {
   return pageUrl;
 }
 
-// D22: one letter, dash, digits; stored uppercase.
+// IDs use one letter, dash, digits, or MS followed directly by digits.
 function assertTaskId(value) {
   const taskId = requireNonEmptyString(value, 'taskId', MAX_TASK_ID_LENGTH);
   if (!TASK_ID_PATTERN.test(taskId)) {
     throw new AppError(
       400,
       'validation_error',
-      'taskId must look like D-147856: one letter, a dash and numbers.'
+      'taskId must look like D-147856 or MS123434543.'
     );
   }
   return taskId.toUpperCase();

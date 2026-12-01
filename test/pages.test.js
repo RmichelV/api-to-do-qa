@@ -179,6 +179,10 @@ test('GET /index.html requires a session and keeps the QA tool plus the auth top
   assert.match(html, /id="url"/);
   assert.match(html, /runFullAnalysis/);
   assert.match(html, /toggleTodoPanel/);
+  assert.match(html, /id="save-qa-confirm-dialog"/);
+  assert.match(html, /This QA contains \$\{failureCount\} \$\{noun\}/);
+  assert.match(html, /onclick="confirmQaSave\(\)"\>Save<\/button>/);
+  assert.match(html, /onclick="cancelQaSave\(\)"\>Cancel<\/button>/);
   // auth top bar: user name, change password, logout (§7.4)
   assert.match(html, /id="auth-user-name"/);
   assert.match(html, /id="auth-change-password"/);

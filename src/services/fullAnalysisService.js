@@ -57,6 +57,7 @@ export const runFullAnalysis = async (url, coText = '', { includeLinkStatuses = 
       anchors: anchorsWithStatus,
       h1Texts: desktop.h1Texts,
       srOnlyText: desktop.srOnlyText,
+      srOnlyCount: desktop.srOnlyCount,
     },
     mobile: {
       cp: mobileText.cp,
@@ -64,6 +65,7 @@ export const runFullAnalysis = async (url, coText = '', { includeLinkStatuses = 
       ...(coText ? { result: mobileText.result, details: mobileText.details } : {}),
       h1Texts: mobileH1Data.h1Texts || [],
       srOnlyText: mobileH1Data.srOnlyText || null,
+      srOnlyCount: mobileH1Data.srOnlyCount || 0,
       images: mobileImageScan.images || [],
       imageError: mobileImageScan.error || null,
     },

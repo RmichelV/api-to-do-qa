@@ -1024,6 +1024,28 @@ textarea {
 .save-qa-message--ok    { color: #16a34a; }
 .save-qa-message--error { color: #dc2626; }
 
+.save-qa-confirm-dialog { width: min(440px, calc(100vw - 2rem)); }
+.save-qa-confirm-dialog__message { margin-bottom: 1.1rem; }
+.save-qa-confirm-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.save-qa-confirm-dialog__button {
+  min-height: 2.5rem;
+  padding: 0.55rem 1rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.save-qa-confirm-dialog__button--cancel { background: #fff; color: #334155; }
+.save-qa-confirm-dialog__button--save { border-color: #2563eb; background: #2563eb; color: #fff; }
+.save-qa-confirm-dialog__button:hover { filter: brightness(0.96); }
+.save-qa-confirm-dialog__button:focus-visible { outline: 3px solid #38bdf8; outline-offset: 2px; }
+
 .btn-run-all {
   flex: 1;
   padding: 0.85rem;

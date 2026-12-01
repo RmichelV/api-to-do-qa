@@ -160,7 +160,7 @@
         <div class="form-fields-row">
           <div class="input-group">
             <label for="save-task-id">Task ID</label>
-            <input type="text" id="save-task-id" placeholder="D-174735" autocomplete="off" spellcheck="false" />
+            <input type="text" id="save-task-id" placeholder="D-174735 or MS123434543" autocomplete="off" spellcheck="false" />
           </div>
           <div class="input-group">
             <label for="save-qa-note">Note for the QA Shadow <small style="font-weight:400;color:#6b7280">(optional, only read at save time)</small></label>
@@ -172,6 +172,17 @@
           <p class="save-qa-message" id="save-qa-message" role="status" aria-live="polite"></p>
         </div>
       </section>
+
+      <dialog class="help-dialog save-qa-confirm-dialog" id="save-qa-confirm-dialog" aria-labelledby="save-qa-confirm-title" aria-describedby="save-qa-confirm-message">
+        <div class="help-dialog__header">
+          <h2 id="save-qa-confirm-title">Confirm QA save</h2>
+        </div>
+        <p class="save-qa-confirm-dialog__message" id="save-qa-confirm-message"></p>
+        <div class="save-qa-confirm-dialog__actions">
+          <button class="save-qa-confirm-dialog__button save-qa-confirm-dialog__button--cancel" type="button" onclick="cancelQaSave()">Cancel</button>
+          <button class="save-qa-confirm-dialog__button save-qa-confirm-dialog__button--save" type="button" onclick="confirmQaSave()">Save</button>
+        </div>
+      </dialog>
 
       <dialog class="help-dialog" id="review-help-dialog" aria-labelledby="review-help-title">
         <div class="help-dialog__header">
@@ -590,50 +601,49 @@
           ...texts.slice(0, 10).map((t) => `H1: ${qaItemText(t)}`),
           ...(srOnlyText ? [`sr-only: ${qaItemText(srOnlyText)}`] : []),
         ];
+        const evaluation = evaluateH1State(texts, srOnlyText, mobileMismatch);
+        const items = count > 1
+          ? texts.slice(0, 20).map((text) => qaFinding("FAIL-10", "D", `H1: ${text}`))
+          : evaluation.status === "fail"
+            ? [qaFinding(null, mobileMismatch ? "M" : "D", evaluation.result)]
+            : [];
+
+        setTodoItem("todo-h1", evaluation.status === "pass");
+        setQaCheck("h1", { ...evaluation, items: items.slice(0, 20), found });
+      }
+
+      function evaluateH1State(h1Texts, srOnlyText, mobileMismatch = false) {
+        const count = h1Texts.length;
+        const onlySrOnly = count === 0 && Boolean(srOnlyText);
+        const oneVisibleH1 = count === 1;
+        const matchesSrOnly = oneVisibleH1 && srOnlyText
+          && normalizeStr(h1Texts[0]) === normalizeStr(srOnlyText);
+        const passes = !mobileMismatch && (onlySrOnly || (oneVisibleH1 && (!srOnlyText || matchesSrOnly)));
+
         let result;
-        if (count === 0) {
-          result = {
-            // Orange in the panel when an sr-only H1 exists; red when there is none.
-            status: srOnlyText ? "warn" : "fail",
-            result: srOnlyText ? "No visible H1 found, only sr-only H1 is present" : "No H1 was found",
-            total: 0,
-            failed: 0,
-            items: [qaFinding(null, "D", srOnlyText ? `Only sr-only H1: ${srOnlyText}` : "No H1 on the page")],
-          };
-        } else if (count > 1) {
-          result = {
-            status: "fail",
-            result: `There are ${count} visible H1s (expected: 1)`,
-            total: count,
-            failed: count - 1,
-            items: texts.slice(0, 20).map((t) => qaFinding("FAIL-10", "D", `H1: ${t}`)),
-          };
-        } else if (srOnlyText && normalizeStr(texts[0]) !== normalizeStr(srOnlyText)) {
-          result = {
-            status: "warn", // orange in the panel, not a failure
-            result: "H1 and sr-only H1 are different",
-            total: 1,
-            failed: 0,
-            items: [qaFinding(null, "D", `H1: ${texts[0]} / sr-only: ${srOnlyText}`)],
-          };
-        } else {
-          result = {
-            status: "pass",
-            result: srOnlyText ? "There is only one H1 and it matches the sr-only H1" : "There is only one visible H1",
-            total: 1,
-            failed: 0,
-            items: [],
-          };
-        }
         if (mobileMismatch) {
-          result = {
-            ...result,
-            status: "fail",
-            result: `${result.result}; mobile H1 differs from desktop H1`,
-            items: [...result.items, qaFinding(null, "M", "Mobile H1 differs from desktop H1")].slice(0, 20),
-          };
+          result = "Mobile H1 differs from desktop H1";
+        } else if (onlySrOnly) {
+          result = "There is only one sr-only H1";
+        } else if (count === 0) {
+          result = "No H1 was found";
+        } else if (count > 1) {
+          result = `There are ${count} visible H1s (expected: 1)`;
+        } else if (srOnlyText && !matchesSrOnly) {
+          result = "H1 and sr-only H1 are different";
+        } else if (matchesSrOnly) {
+          result = "There is only one H1 and it matches the sr-only H1";
+        } else {
+          result = "There is only one visible H1";
         }
-        setQaCheck("h1", { ...result, found });
+
+        const total = count || (onlySrOnly ? 1 : 0);
+        return {
+          status: passes ? "pass" : "fail",
+          result,
+          total,
+          failed: passes ? 0 : Math.max(count - 1, 1),
+        };
       }
 
       // Host without "www.", or "" when the value is not an http(s) URL.
@@ -709,9 +719,7 @@
       // The record itself: POST only when the button is pressed (D11, D12).
       async function saveQaRecord() {
         const taskInput = document.getElementById("save-task-id");
-        const noteInput = document.getElementById("save-qa-note");
         const message = document.getElementById("save-qa-message");
-        const button = document.getElementById("save-qa-button");
         const pageUrl = document.getElementById("url").value.trim();
         const taskId = taskInput.value.trim();
 
@@ -727,6 +735,49 @@
         if (!taskId) {
           showSaveMessage("Enter the Task ID, for example D-174735.", "error");
           return;
+        }
+
+        const failureCount = countQaFailureFindings();
+        if (failureCount > 0) {
+          const dialog = document.getElementById("save-qa-confirm-dialog");
+          const noun = failureCount === 1 ? "failure" : "failures";
+          document.getElementById("save-qa-confirm-message").textContent =
+            `This QA contains ${failureCount} ${noun}. Do you want to continue saving?`;
+          dialog.showModal();
+          return;
+        }
+
+        await submitQaRecord();
+      }
+
+      function countQaFailureFindings() {
+        return Object.values(qaRun.checks).reduce((total, check) => {
+          if (check.status !== "fail") return total;
+          const findings = Array.isArray(check.items) ? check.items.length : 0;
+          return total + Math.max(findings, 1);
+        }, 0);
+      }
+
+      function cancelQaSave() {
+        document.getElementById("save-qa-confirm-dialog").close();
+      }
+
+      async function confirmQaSave() {
+        const dialog = document.getElementById("save-qa-confirm-dialog");
+        if (dialog.open) dialog.close();
+        await submitQaRecord();
+      }
+
+      async function submitQaRecord() {
+        const noteInput = document.getElementById("save-qa-note");
+        const message = document.getElementById("save-qa-message");
+        const button = document.getElementById("save-qa-button");
+        const pageUrl = document.getElementById("url").value.trim();
+        const taskId = document.getElementById("save-task-id").value.trim();
+
+        function showSaveMessage(text, kind) {
+          message.textContent = text;
+          message.className = `save-qa-message${kind ? ` save-qa-message--${kind}` : ""}`;
         }
 
         button.disabled = true;
@@ -1312,45 +1363,20 @@
       function renderH1Panel(h1Texts, srOnlyText) {
         const h1Summary = document.getElementById("h1-summary");
         const h1Details = document.getElementById("h1-details");
-        const count = h1Texts.length;
+        const texts = Array.isArray(h1Texts) ? h1Texts : [];
+        const evaluation = evaluateH1State(texts, srOnlyText);
 
-        recordQaH1(h1Texts, srOnlyText);
+        recordQaH1(texts, srOnlyText);
+        h1Summary.textContent = `${evaluation.status === "pass" ? "🟢" : "🔴"} ${evaluation.result}`;
+        h1Summary.className = `h1-summary ${evaluation.status === "pass" ? "status-ok" : "status-fail"}`;
 
-        if (count > 1) {
-          h1Summary.textContent = `🔴 There are ${count} visible H1s (expected: 1)`;
-          h1Summary.className = "h1-summary status-fail";
-          h1Details.innerHTML = h1Texts.map((t) => `• ${escapeHtml(t)}`).join("<br>");
-          return;
+        if (texts.length === 0 && srOnlyText) {
+          h1Details.textContent = `sr-only: ${escapeHtml(srOnlyText)}`;
+        } else if (texts.length === 1 && srOnlyText) {
+          h1Details.innerHTML = `H1: ${escapeHtml(texts[0])}<br>sr-only: ${escapeHtml(srOnlyText)}`;
+        } else {
+          h1Details.innerHTML = texts.map((text) => `• ${escapeHtml(text)}`).join("<br>");
         }
-        if (count === 1 && srOnlyText && normalizeStr(h1Texts[0]) === normalizeStr(srOnlyText)) {
-          setTodoItem("todo-h1", true);
-          h1Summary.textContent = "🟢 There is only one H1 and it matches the sr-only H1";
-          h1Summary.className = "h1-summary status-ok";
-          h1Details.innerHTML = `H1: ${escapeHtml(h1Texts[0])}<br>sr-only: ${escapeHtml(srOnlyText)}`;
-          return;
-        }
-        if (count === 1 && srOnlyText && normalizeStr(h1Texts[0]) !== normalizeStr(srOnlyText)) {
-          h1Summary.textContent = "🟠 H1 and sr-only H1 are different";
-          h1Summary.className = "h1-summary status-partial";
-          h1Details.innerHTML = `H1: ${escapeHtml(h1Texts[0])}<br>sr-only: ${escapeHtml(srOnlyText)}`;
-          return;
-        }
-        if (count === 0) {
-          setTodoItem("todo-h1", false);
-          if (srOnlyText) {
-            h1Summary.textContent = "🟠 No visible H1 found, only sr-only H1 is present";
-            h1Summary.className = "h1-summary status-partial";
-            h1Details.textContent = `sr-only: ${escapeHtml(srOnlyText)}`;
-          } else {
-            h1Summary.textContent = "🔴 No H1 was found";
-            h1Summary.className = "h1-summary status-fail";
-          }
-          return;
-        }
-        setTodoItem("todo-h1", true);
-        h1Summary.textContent = "🟢 There is only one visible H1";
-        h1Summary.className = "h1-summary status-ok";
-        h1Details.textContent = `H1: ${escapeHtml(h1Texts[0])}`;
       }
 
       // --- ANCHOR READING: Validate internal anchor links (#section) ---
