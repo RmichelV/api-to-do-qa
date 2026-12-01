@@ -163,7 +163,7 @@ const extractPageImages = ($, { allowBodyFallback = false } = {}) => {
       && image.parents('[data-widget-name="content-disclaimer"]').length > 0;
     if (isDisclaimerPlaceholder) return;
     if (image.is('.skeleton-shimmer, .default-asset-placeholder, [class*="asset-placeholder"]')) return;
-    if (image.parents('.content-tabbed').length) return;
+    if (image.parents('.content-tabbed, [data-widget-name="ws-accordion-content"]').length) return;
     const isDefaultImageWidget = image.parents('[data-widget-name="image-default"]').length > 0;
     const imageAndAncestors = [el, ...image.parents().toArray()];
     const hasClipPathStyle = (style) => style.split(';').some(declaration => {

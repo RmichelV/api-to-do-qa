@@ -66,3 +66,34 @@ test('mobile image analysis uses the mobile user agent and mobile response HTML'
   ]);
   assert.equal(images[0].status, 'Passed');
 });
+
+test('mobile image analysis omits images inside accordion-backed tab content', async (t) => {
+  const html = `
+    <body>
+      <div data-widget-name="ws-accordion-content">
+        <div class="accordion-item">
+          <img src="https://images.dealer.com/tab-panel.jpg" alt="Trim panel" title="Trim panel">
+        </div>
+      </div>
+      <main>
+        <img src="https://images.dealer.com/mobile-gallery.jpg" alt="Gallery" title="Gallery">
+      </main>
+    </body>
+  `;
+  const server = createServer((request, response) => {
+    response.writeHead(200, { 'content-type': 'text/html' });
+    response.end(html);
+  });
+
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve, reject) => {
+    server.close(error => error ? reject(error) : resolve());
+  }));
+
+  const { port } = server.address();
+  const { images } = await readImagesMobile(`http://127.0.0.1:${port}/`);
+
+  assert.deepEqual(images.map(image => image.src), [
+    'https://images.dealer.com/mobile-gallery.jpg',
+  ]);
+});
