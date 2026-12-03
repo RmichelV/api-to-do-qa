@@ -47,6 +47,23 @@ test('anchor analysis fetches once and returns anchors from the downloaded HTML'
   }]);
 });
 
+test('anchor analysis validates supplied HTML without making another request', async () => {
+  const html = `
+    <div class="ddc-wrapper">
+      <a href="#section">Jump to section</a>
+      <div id="section"></div>
+    </div>
+  `;
+
+  const result = await extractAndValidateAnchors('http://127.0.0.1:1/', { html });
+
+  assert.deepEqual(result.anchors, [{
+    text: 'Jump to section',
+    href: '#section',
+    targetExists: true,
+  }]);
+});
+
 test('anchor analysis returns 403 after a single request', async (t) => {
   let requests = 0;
   const server = createServer((_, response) => {
@@ -110,7 +127,9 @@ test('anchor fetch can be cancelled while the upstream response is pending', asy
 });
 
 test('full analysis includes anchor target validation from the anchor service', async (t) => {
+  let requests = 0;
   const server = createServer((_, response) => {
+    requests++;
     response.writeHead(200, { 'content-type': 'text/html' });
     response.end(`
       <div class="ddc-wrapper">
@@ -137,4 +156,5 @@ test('full analysis includes anchor target validation from the anchor service', 
     }],
     misconfiguredAnchors: [],
   });
+  assert.equal(requests, 5, 'Full Analysis should reuse desktop HTML instead of fetching the page again for anchors');
 });

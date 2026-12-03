@@ -4,6 +4,10 @@ import { scrapePageContentMobile, compareLines } from '../utils/scrapeUtils.js';
 // Kept for cancel compatibility
 export const activeBrowsersMobile = new Set();
 
+const normalizeForComparison = (text) => normalizeText(text)
+  .replace(/[\u2010-\u2015\u2212]/g, '-')
+  .replace(/[®Ⓡⓡ]|\(\s*r\s*\)/gi, '');
+
 export const extractEditorialRawMobile = async (url) => {
   console.log(`[text-reading-mobile] Fetch+parse: ${url}`);
   const rawText = await scrapePageContentMobile(url);
@@ -20,8 +24,8 @@ export const previewTextReadingMobile = async (url) => {
 };
 
 export const compareMobileTextContent = (rawText, coText = '') => {
-  const normalizedCP = normalizeText(rawText || '');
-  const normalizedCO = normalizeText(coText || '');
+  const normalizedCP = normalizeForComparison(rawText || '');
+  const normalizedCO = normalizeForComparison(coText || '');
 
   const cpLines = normalizedCP.split('\n').filter(l => l.trim());
   const coLines = normalizedCO.split('\n').filter(l => l.trim());

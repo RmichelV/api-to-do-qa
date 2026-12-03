@@ -42,26 +42,28 @@ function checkTargetsInHtml(html, anchors) {
 	}));
 }
 
-async function fetchAndValidateAnchors(url) {
-	const controller = new AbortController();
-	activeAnchorFetchControllers.add(controller);
-	let html;
-	try {
-		const headers = {
-			'User-Agent': getRandomUserAgent(),
-			'Accept-Language': 'en-US,en;q=0.9',
-		};
-
-		const timer = setTimeout(() => controller.abort(), 15000);
+async function fetchAndValidateAnchors(url, providedHtml) {
+	let html = providedHtml;
+	if (typeof html !== 'string') {
+		const controller = new AbortController();
+		activeAnchorFetchControllers.add(controller);
 		try {
-			const response = await fetch(url, { headers, signal: controller.signal });
-			if (!response.ok) throw new Error(`HTTP ${response.status}`);
-			html = await response.text();
+			const headers = {
+				'User-Agent': getRandomUserAgent(),
+				'Accept-Language': 'en-US,en;q=0.9',
+			};
+
+			const timer = setTimeout(() => controller.abort(), 15000);
+			try {
+				const response = await fetch(url, { headers, signal: controller.signal });
+				if (!response.ok) throw new Error(`HTTP ${response.status}`);
+				html = await response.text();
+			} finally {
+				clearTimeout(timer);
+			}
 		} finally {
-			clearTimeout(timer);
+			activeAnchorFetchControllers.delete(controller);
 		}
-	} finally {
-		activeAnchorFetchControllers.delete(controller);
 	}
 
 	const $ = cheerio.load(html);
@@ -74,4 +76,4 @@ async function fetchAndValidateAnchors(url) {
 	return { anchors, misconfiguredAnchors: misconfigured };
 }
 
-export const extractAndValidateAnchors = async (url) => fetchAndValidateAnchors(url);
+export const extractAndValidateAnchors = async (url, options = {}) => fetchAndValidateAnchors(url, options.html);

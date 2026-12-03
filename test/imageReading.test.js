@@ -20,6 +20,9 @@ test('image analysis omits images with inline clip paths on the image or an ance
       <img style="clip-path: none" src="https://images.dealer.com/not-clipped.jpg" alt="Not clipped">
       <img src="https://images.dealer.com/visible.jpg" alt="Visible image">
       <div data-widget-name="content-disclaimer"><img src="dr-photoupload-front" alt=""></div>
+      <div class="ws-vehicle-image">
+        <img src="https://images.dealer.com/vehicle-widget.jpg" alt="Vehicle" title="Vehicle">
+      </div>
     </div>
   `;
   const server = createServer((_, response) => {
@@ -65,6 +68,44 @@ test('mobile image analysis uses the mobile user agent and mobile response HTML'
     'https://images.dealer.com/mobile.jpg',
   ]);
   assert.equal(images[0].status, 'Passed');
+});
+
+test('main-gallery images require alt but do not require title', async (t) => {
+  const html = `
+    <div class="ddc-wrapper">
+      <div class="main-gallery">
+        <img src="https://images.dealer.com/gallery-with-alt.jpg" alt="Volvo XC90">
+        <img src="https://images.dealer.com/gallery-without-alt.jpg">
+        <img src="https://images.dealer.com/gallery-generic-alt.jpg" alt="photo">
+      </div>
+      <img src="https://images.dealer.com/outside-generic-alt.jpg" alt="photo" title="Photo">
+    </div>
+  `;
+  const server = createServer((_, response) => {
+    response.writeHead(200, { 'content-type': 'text/html' });
+    response.end(html);
+  });
+
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve, reject) => {
+    server.close(error => error ? reject(error) : resolve());
+  }));
+
+  const { port } = server.address();
+  const { images } = await readImages(`http://127.0.0.1:${port}/`);
+
+  assert.equal(images[0].titleRequired, false);
+  assert.equal(images[0].hasAlt, true);
+  assert.equal(images[0].status, 'Passed');
+  assert.equal(images[1].titleRequired, false);
+  assert.equal(images[1].hasAlt, false);
+  assert.equal(images[1].status, 'Failed');
+  assert.equal(images[2].hasAlt, true);
+  assert.equal(images[2].altValid, false);
+  assert.equal(images[2].altIssue, 'Generic alt text "photo"');
+  assert.equal(images[2].status, 'Failed');
+  assert.equal(images[3].altValid, true, 'the generic alt rule is scoped to main-gallery');
+  assert.equal(images[3].status, 'Passed');
 });
 
 test('mobile image analysis omits images inside accordion-backed tab content', async (t) => {

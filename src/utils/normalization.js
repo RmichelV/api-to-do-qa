@@ -8,6 +8,8 @@ const HTML_ENTITY_MAP = {
   '&lt;': '<',
   '&gt;': '>',
   '&quot;': '"',
+  '&mdash;': '\u2014',
+  '&reg;': '\u00AE',
   '&#39;': "'",
   '&apos;': "'",
 };
@@ -50,8 +52,6 @@ export const normalizeText = (raw) => {
     .replace(/\u00AD/g, '')
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201C\u201D]/g, '"')
-    .replace(/[\u2010-\u2015\u2212]/g, '-')
-    .replace(/[®Ⓡⓡ]|\(\s*r\s*\)/gi, '')
     .split(/\r?\n/)
     .map(line => line.toLowerCase().replace(/\s+/g, ' ').trim())
     .filter(Boolean)

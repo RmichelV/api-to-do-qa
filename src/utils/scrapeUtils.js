@@ -112,7 +112,7 @@ export const extractCleanText = ($, wrapper) => {
  * @returns {{ rawText: string, h1Texts: string[], srOnlyText: string|null, anchors: Array }}
  */
 export const scrapePageContent = async (url) => {
-  const { $ } = await fetchPage(url);
+  const { $, html } = await fetchPage(url);
 
   // Visible H1 elements (inside or outside the wrapper, excluding sr-only)
   const h1Texts = [];
@@ -142,7 +142,7 @@ export const scrapePageContent = async (url) => {
     anchors.push({ text, url: absUrl, originalHref: href, isRelative });
   });
 
-  return { rawText, h1Texts, srOnlyText, srOnlyCount, anchors };
+  return { rawText, h1Texts, srOnlyText, srOnlyCount, anchors, html };
 };
 
 const extractPageImages = ($, { allowBodyFallback = false } = {}) => {
@@ -164,8 +164,9 @@ const extractPageImages = ($, { allowBodyFallback = false } = {}) => {
       && image.parents('[data-widget-name="content-disclaimer"]').length > 0;
     if (isDisclaimerPlaceholder) return;
     if (image.is('.skeleton-shimmer, .default-asset-placeholder, [class*="asset-placeholder"]')) return;
-    if (image.parents('.content-tabbed, [data-widget-name="ws-accordion-content"]').length) return;
-    const isDefaultImageWidget = image.parents('[data-widget-name="image-default"]').length > 0;
+    if (image.parents('.content-tabbed, [data-widget-name="ws-accordion-content"], .ws-vehicle-image').length) return;
+    const isMainGalleryImage = image.parents('.main-gallery').length > 0;
+    const titleOptional = image.parents('[data-widget-name="image-default"]').length > 0 || isMainGalleryImage;
     const imageAndAncestors = [el, ...image.parents().toArray()];
     const hasClipPathStyle = (style) => style.split(';').some(declaration => {
       const separator = declaration.indexOf(':');
@@ -218,8 +219,9 @@ const extractPageImages = ($, { allowBodyFallback = false } = {}) => {
     images.push({
       src,
       alt: image.attr('alt') ?? null,
-      title: isDefaultImageWidget ? 'Title not required' : image.attr('title') ?? null,
-      titleRequired: !isDefaultImageWidget,
+      title: titleOptional ? 'Title not required' : image.attr('title') ?? null,
+      titleRequired: !titleOptional,
+      isMainGalleryImage,
       hasClipPath,
     });
   });

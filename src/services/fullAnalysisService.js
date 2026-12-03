@@ -11,7 +11,7 @@ export const activeBrowsersFull = new Set();
 export const runFullAnalysis = async (url, coText = '', { includeLinkStatuses = true } = {}) => {
   console.log(`[full-analysis] Start for ${url}`);
 
-  const [desktop, mobileRawText, imageScan, mobileImageScan, anchorValidation] = await Promise.all([
+  const [desktop, mobileRawText, imageScan, mobileImageScan] = await Promise.all([
     scrapePageContent(url),
     scrapePageContentMobile(url).catch(err => {
       console.warn('[full-analysis] Mobile scrape failed:', err?.message);
@@ -25,11 +25,12 @@ export const runFullAnalysis = async (url, coText = '', { includeLinkStatuses = 
       console.warn('[full-analysis] Mobile image scan failed:', err?.message);
       return { images: [], error: err?.message || 'Mobile image scan failed' };
     }),
-    extractAndValidateAnchors(url).catch(err => {
-      console.warn('[full-analysis] Anchor validation failed:', err?.message);
-      return { anchors: [], misconfiguredAnchors: [], error: err?.message || 'Anchor validation failed' };
-    }),
   ]);
+
+  const anchorValidation = await extractAndValidateAnchors(url, { html: desktop.html }).catch(err => {
+    console.warn('[full-analysis] Anchor validation failed:', err?.message);
+    return { anchors: [], misconfiguredAnchors: [], error: err?.message || 'Anchor validation failed' };
+  });
 
   let mobileH1Data = { h1Texts: [], srOnlyText: null };
   try {

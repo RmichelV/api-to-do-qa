@@ -698,18 +698,18 @@
           setQaCheck("images", { status: "not_run" });
           return;
         }
-        const failing = images.filter((img) => !img || !img.hasAlt || !img.hasTitle);
+        const failing = images.filter((img) => !img || !(img.altValid ?? img.hasAlt) || (img.titleRequired !== false && !img.hasTitle));
         const items = [];
         for (const img of failing) {
           const src = (img && (img.imageUrl || img.src)) || "unknown image";
-          if (!img || !img.hasAlt) items.push(qaFinding("FAIL-04", "D", `Missing alt: ${src}`));
-          if (!img || !img.hasTitle) items.push(qaFinding("FAIL-03", "D", `Missing title: ${src}`));
+          if (!img || !(img.altValid ?? img.hasAlt)) items.push(qaFinding("FAIL-04", "D", `${img?.altIssue || "Missing alt"}: ${src}`));
+          if (!img || (img.titleRequired !== false && !img.hasTitle)) items.push(qaFinding("FAIL-03", "D", `Missing title: ${src}`));
         }
         setQaCheck("images", {
           status: failing.length ? "fail" : "pass",
           result: failing.length
-            ? `${failing.length} of ${images.length} images missing alt or title`
-            : `All ${images.length} images have alt and title`,
+            ? `${failing.length} of ${images.length} images have alt or title issues`
+            : `All ${images.length} images have valid alt and required title`,
           total: images.length,
           failed: failing.length,
           items: items.slice(0, 20),
@@ -1659,10 +1659,11 @@
             const altValue = typeof image.alt === "string" ? image.alt.trim() : "";
             const titleValue = typeof image.title === "string" ? image.title.trim() : "";
             const hasAlt = image.hasAlt;
+            const altValid = image.altValid ?? hasAlt;
             const hasTitle = image.hasTitle;
             const altText = hasAlt ? escapeHtml(altValue) : "Missing alt";
             const titleText = hasTitle ? escapeHtml(titleValue) : "Missing title";
-            const altClass = hasAlt ? "image-field-pass" : "image-field-fail";
+            const altClass = altValid ? "image-field-pass" : "image-field-fail";
             const titleClass = hasTitle ? "image-field-pass" : "image-field-fail";
             return `<tr><td>${index + 1}</td><td class="image-url">${urlCell}</td><td>${ddcCell}</td><td><span class="${altClass}">${altText}</span></td><td><span class="${titleClass}">${titleText}</span></td></tr>`;
           }).join("");

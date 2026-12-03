@@ -134,6 +134,28 @@ test('fails only the affected checks and reports missing required links', async 
   assert.equal(result.imageResult.passed, false);
 });
 
+test('reports generic main-gallery alt text as an image failure', async () => {
+  const analysis = structuredClone(passingAnalysis);
+  analysis.images = [{
+    status: 'Failed',
+    ddcHosted: true,
+    hasAlt: true,
+    altValid: false,
+    altIssue: 'Generic alt text "photo"',
+    hasTitle: true,
+    titleRequired: false,
+    src: '/gallery-photo.jpg',
+  }];
+
+  const result = await runQaRow(sampleRow, {
+    analyzePage: async () => analysis,
+    analyzeAnchors: async () => ({ anchors: [], misconfiguredAnchors: [] }),
+  });
+
+  assert.equal(result.imageResult.passed, false);
+  assert.match(result.imageResult.failures[0], /Generic alt text "photo"/);
+});
+
 test('reuses anchors returned by full analysis without running a separate anchor scan', async () => {
   const analysis = structuredClone(passingAnalysis);
   analysis.anchorValidation = {

@@ -194,8 +194,9 @@ const getImageResult = (analysis) => {
     for (const image of scan.images) {
       if (image.status === 'Passed') continue;
       const issues = [];
+      const altValid = image.altValid ?? image.hasAlt;
       if (!image.ddcHosted) issues.push('not DDC-hosted');
-      if (!image.hasAlt) issues.push('missing alt');
+      if (!altValid) issues.push(image.altIssue || 'missing alt');
       if (image.titleRequired && !image.hasTitle) issues.push('missing title');
       failures.push(`${scan.device}: ${image.imageUrl || image.src || 'Image'} (${issues.join(', ') || 'failed'})`);
     }

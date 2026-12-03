@@ -4,6 +4,10 @@ import { scrapePageContent, compareLines } from '../utils/scrapeUtils.js';
 // Kept for cancel compatibility (no browsers used anymore)
 export const activeBrowsers = new Set();
 
+const normalizeForComparison = (text) => normalizeText(text)
+  .replace(/[\u2010-\u2015\u2212]/g, '-')
+  .replace(/[®Ⓡⓡ]|\(\s*r\s*\)/gi, '');
+
 /**
  * Extracts editorial text from the page and returns it normalized.
  */
@@ -17,8 +21,8 @@ export const previewTextReading = async (url) => {
 };
 
 export const compareTextContent = (rawText, coText = '') => {
-  const normalizedCP = normalizeText(rawText || '');
-  const normalizedCO = normalizeText(coText || '');
+  const normalizedCP = normalizeForComparison(rawText || '');
+  const normalizedCO = normalizeForComparison(coText || '');
 
   const cpLines = normalizedCP.split('\n').filter(l => l.trim());
   const coLines = normalizedCO.split('\n').filter(l => l.trim());

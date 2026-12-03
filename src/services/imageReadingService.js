@@ -16,6 +16,9 @@ export const classifyImage = (image, pageUrl) => {
     ddcHosted = parsed.protocol === 'https:' && allowedDdcHosts.includes(parsed.hostname.toLowerCase());
   }
   const hasAlt = typeof image.alt === 'string' && image.alt.trim().length > 0;
+  const genericGalleryAlt = image.isMainGalleryImage === true && /^photo$/i.test(String(image.alt || '').trim());
+  const altValid = hasAlt && !genericGalleryAlt;
+  const altIssue = !hasAlt ? 'Missing alt' : genericGalleryAlt ? 'Generic alt text "photo"' : null;
   const hasTitle = typeof image.title === 'string' && image.title.trim().length > 0;
   const titleRequired = image.titleRequired !== false;
   const titleValid = !titleRequired || hasTitle;
@@ -25,9 +28,11 @@ export const classifyImage = (image, pageUrl) => {
     imageUrl,
     ddcHosted,
     hasAlt,
+    altValid,
+    altIssue,
     hasTitle,
     titleRequired,
-    status: ddcHosted && hasAlt && titleValid ? 'Passed' : 'Failed',
+    status: ddcHosted && altValid && titleValid ? 'Passed' : 'Failed',
   };
 };
 
