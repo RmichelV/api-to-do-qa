@@ -41,6 +41,16 @@ export function createQaRecordController({ service }) {
       res.json({ record });
     },
 
+    // table-updates F1: the owner's QA Fix Comment on a closed QA.
+    async patchFixComment(req, res) {
+      const record = await service.updateFixComment({
+        id: req.params.id,
+        ownerId: req.user?.id ?? null,
+        body: req.body,
+      });
+      res.json({ record });
+    },
+
     // F5: the Shadow's pending queue (D14), with the optional Task ID
     // search. The role guard already ran in the route.
     async listPending(req, res) {

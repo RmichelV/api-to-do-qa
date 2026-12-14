@@ -94,6 +94,8 @@ function listShape(row) {
     closedAt: row.closed_at ?? null,
     closedByName: row.closed_by_name ?? null,
     qaStatus: row.closed_at ? row.qa_status ?? null : null,
+    // table-updates F1: the owner's fix comment, read-only here.
+    qaFixComment: row.qa_fix_comment ?? null,
   };
 }
 

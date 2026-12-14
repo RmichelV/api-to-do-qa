@@ -9,10 +9,13 @@
 //
 // Every function takes the pool explicitly: tests point the same code at the
 // test database (design §4.5).
-const RECORD_COLUMNS =
+const INSERT_COLUMNS =
   'id, task_id, owner_id, page_url, note_for_shadow, summary, checklist, ' +
   'critical_count, failed_count, opportunity_count, reviewer_id, qa_comment, ' +
   'qa_status, closed_at, closed_by, created_at, updated_at';
+// table-updates F1: qa_fix_comment is read everywhere but never inserted
+// (the owner writes it only after the closure, with updateFixComment).
+const RECORD_COLUMNS = `${INSERT_COLUMNS}, qa_fix_comment`;
 
 function toJsonColumn(value) {
   if (value === null || value === undefined) return null;
@@ -53,7 +56,7 @@ export async function insert(
   }
 ) {
   await pool.execute(
-    `INSERT INTO qa_records (${RECORD_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO qa_records (${INSERT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       taskId,
@@ -138,6 +141,18 @@ export async function updateTaskId(pool, id, taskId, ownerId, now = new Date()) 
   const [result] = await pool.execute(
     'UPDATE qa_records SET task_id = ?, updated_at = ? WHERE id = ? AND owner_id = ? AND closed_at IS NULL',
     [taskId, now, id, ownerId]
+  );
+  if (result.affectedRows === 0) return null;
+  return findById(pool, id);
+}
+
+// table-updates F1: the owner's QA Fix Comment. Atomic guard: the WHERE
+// keeps `owner_id` and `closed_at IS NOT NULL`, so it only lands on a
+// closed QA of this owner. Returns null when nothing matched.
+export async function updateFixComment(pool, { id, ownerId, qaFixComment, now = new Date() }) {
+  const [result] = await pool.execute(
+    'UPDATE qa_records SET qa_fix_comment = ?, updated_at = ? WHERE id = ? AND owner_id = ? AND closed_at IS NOT NULL',
+    [qaFixComment, now, id, ownerId]
   );
   if (result.affectedRows === 0) return null;
   return findById(pool, id);
@@ -390,7 +405,7 @@ export async function listForExport(pool, { createdFrom, createdTo, closedBy, cl
   }
   const order = closedBy !== undefined ? 'r.closed_at ASC, r.id ASC' : 'r.created_at ASC, r.id ASC';
   const [rows] = await pool.execute(
-    'SELECT r.id, r.task_id, r.page_url, r.created_at, r.closed_at, r.qa_comment, r.qa_status, ' +
+    'SELECT r.id, r.task_id, r.page_url, r.created_at, r.closed_at, r.qa_comment, r.qa_fix_comment, r.qa_status, ' +
       'owner.email AS owner_email, owner.full_name AS owner_full_name, closer.full_name AS closed_by_name ' +
       'FROM qa_records r ' +
       'INNER JOIN users owner ON owner.id = r.owner_id ' +

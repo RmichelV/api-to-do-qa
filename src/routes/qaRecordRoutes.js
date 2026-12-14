@@ -57,6 +57,9 @@ export default function qaRecordRoutes({ pool }) {
   // neither can ever be swallowed by this :id.
   router.get('/:id', (req, res, next) => controller.getRecord(req, res).catch(next));
   router.patch('/:id', (req, res, next) => controller.patch(req, res).catch(next));
+  // table-updates F1: no role guard either; the service only lets the owner
+  // of a closed QA write it.
+  router.patch('/:id/fix-comment', (req, res, next) => controller.patchFixComment(req, res).catch(next));
 
   return router;
 }

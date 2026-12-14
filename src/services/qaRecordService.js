@@ -191,6 +191,24 @@ function assertQaStatus(value) {
   return status;
 }
 
+// table-updates F1: the owner's QA Fix Comment. A string (trimmed; empty
+// clears it) or null, bounded like the Shadow's comment.
+function assertQaFixComment(value) {
+  if (value === undefined) {
+    throw new AppError(400, 'validation_error', 'qaFixComment is required.');
+  }
+  if (value === null) return null;
+  if (typeof value !== 'string') {
+    throw new AppError(400, 'validation_error', 'qaFixComment must be a string.');
+  }
+  const comment = value.trim();
+  if (comment === '') return null;
+  if (comment.length > MAX_QA_COMMENT_LENGTH) {
+    throw new AppError(400, 'validation_error', `qaFixComment must be at most ${MAX_QA_COMMENT_LENGTH} characters.`);
+  }
+  return comment;
+}
+
 function assertQaComment(value) {
   if (value === null) return null; // explicitly clearing the generated one (D8)
   if (typeof value !== 'string') {
@@ -480,6 +498,9 @@ export function toQaRecordShape(record) {
     pageUrl: record.page_url,
     note: record.note_for_shadow,
     summary: record.summary,
+    // table-updates F1: written by the owner only after the closure, so it
+    // is never a review field and every list may carry it (read-only).
+    qaFixComment: record.qa_fix_comment ?? null,
     closedAt: record.closed_at,
     createdAt: record.created_at,
     updatedAt: record.updated_at,
@@ -758,6 +779,34 @@ export function createQaRecordService({ pool }) {
         }
         throw error;
       }
+    },
+
+    // PATCH /api/qa-records/:id/fix-comment (table-updates F1): the owner
+    // writes what they fixed, only once the QA Shadow closed the QA, and may
+    // edit it again while it stays closed. Not found and "not yours" answer
+    // the same 404 (no existence leak); an open QA answers 409.
+    async updateFixComment({ id, ownerId, body }) {
+      assertNoUnknownFields(body, ['qaFixComment']);
+      if (!ownerId) {
+        throw new AppError(401, 'unauthenticated', 'Sign in to edit a QA.');
+      }
+      const qaFixComment = assertQaFixComment(body?.qaFixComment);
+
+      const record = await qaRecordRepository.findById(pool, id);
+      if (!record || record.owner_id !== ownerId) {
+        throw new AppError(404, 'not_found', 'QA record not found.');
+      }
+      const openError = () =>
+        new AppError(
+          409,
+          'record_open',
+          'The QA Fix Comment can only be written after the QA Shadow closes the QA.'
+        );
+      if (!record.closed_at) throw openError();
+
+      const updated = await qaRecordRepository.updateFixComment(pool, { id, ownerId, qaFixComment });
+      if (!updated) throw openError();
+      return toQaRecordDetailShape(updated);
     },
 
     // F5 pending queue (D14): other people's open QAs, optionally filtered
