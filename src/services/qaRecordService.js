@@ -507,6 +507,21 @@ export function toQaRecordShape(record) {
   };
 }
 
+// table-updates F2: one row of My QA, with what the nine standard columns
+// need. The Shadow's status and comment only once the QA is CLOSED (D10):
+// a draft of a review in progress never reaches the owner: while the QA
+// is open those keys are not even present.
+export function toMineListShape(record) {
+  const base = { ...toQaRecordShape(record), ownerFullName: record.owner_full_name ?? null };
+  if (!record.closed_at) return base;
+  return {
+    ...base,
+    closedByName: record.closed_by_name ?? null,
+    qaStatus: record.qa_status ?? null,
+    qaComment: record.qa_comment ?? null,
+  };
+}
+
 // F5: what the Shadow sees — the owner's name (the queue says whose QA it
 // is) and who holds the review right now.
 export function toShadowShape(record) {
@@ -695,7 +710,7 @@ export function createQaRecordService({ pool }) {
       }
       const { from, to } = boliviaMonthRange();
       const records = await qaRecordRepository.list(pool, { ownerId, from, to });
-      return records.map(toQaRecordShape);
+      return records.map(toMineListShape);
     },
 
     // GET /api/qa-records/:id (F6, spec step 7): one record of the session

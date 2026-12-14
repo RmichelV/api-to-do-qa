@@ -254,7 +254,93 @@
     return list;
   }
 
+  // ── table-updates: the nine standard columns of every QA table ────────
+  // Same headers and order everywhere (PLAN table-updates R1). A value the
+  // record does not carry shows "—"; long text is cut by CSS and kept whole
+  // in the tooltip.
+  const STANDARD_COLUMNS = Object.freeze([
+    'Name',
+    'ID / Task / Case Number',
+    'QA Status',
+    'QA Comment',
+    'QA Completed by',
+    'Date QA Completed',
+    'QA Fix Comment',
+    'Date',
+    'CMS Link',
+  ]);
+
+  // The API stores UTC: only append "Z" when there is no zone.
+  function formatDate(value) {
+    if (!hasValue(value)) return '—';
+    const raw = String(value);
+    const iso = /[zZ]|[+-]\d{2}:?\d{2}$/.test(raw) ? raw : `${raw.replace(' ', 'T')}Z`;
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime())
+      ? raw
+      : date.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+  }
+
+  // The Shadow's QA Status as a badge colour: the text is generated (D21)
+  // and may be edited (D8), so anything unrecognised stays grey.
+  function reviewStatusBadgeClass(text) {
+    const value = String(text ?? '');
+    if (value.startsWith('Passed')) return 'admin-badge--on';
+    if (value.startsWith('Opportunity') || value.startsWith('Warning')) return 'admin-badge--warn';
+    if (value.startsWith('Failed') || value.startsWith('Critical')) return 'admin-badge--off';
+    return 'admin-badge--closed';
+  }
+
+  function textCell(value) {
+    const cell = document.createElement('td');
+    cell.textContent = hasValue(value) ? String(value) : '—';
+    cell.title = cell.textContent;
+    return cell;
+  }
+
+  // The nine cells of one record, in STANDARD_COLUMNS order. Reads
+  // ownerFullName, taskId, qaStatus, qaComment, closedByName, closedAt,
+  // qaFixComment, createdAt and pageUrl.
+  function standardCells(record) {
+    const closed = hasValue(record.closedAt);
+
+    const id = document.createElement('td');
+    id.className = 'qa-cell-id';
+    id.dataset.role = 'task-id';
+    const idValue = document.createElement('span');
+    idValue.className = 'myqa-task-id';
+    idValue.textContent = record.taskId ?? '—';
+    id.title = idValue.textContent;
+    id.append(idValue);
+
+    const status = document.createElement('td');
+    const badge = document.createElement('span');
+    badge.className = `admin-badge ${closed ? reviewStatusBadgeClass(record.qaStatus) : 'admin-badge--on'}`;
+    badge.textContent = closed ? (hasValue(record.qaStatus) ? String(record.qaStatus) : 'Closed') : 'In progress';
+    status.title = badge.textContent;
+    status.append(badge);
+
+    const link = document.createElement('td');
+    link.append(pageLink(record.pageUrl));
+
+    return [
+      textCell(record.ownerFullName),
+      id,
+      status,
+      textCell(closed ? record.qaComment : null),
+      textCell(closed ? record.closedByName : null),
+      textCell(closed ? formatDate(record.closedAt) : null),
+      textCell(record.qaFixComment),
+      textCell(formatDate(record.createdAt)),
+      link,
+    ];
+  }
+
   window.QaView = {
+    STANDARD_COLUMNS,
+    standardCells,
+    reviewStatusBadgeClass,
+    formatDate,
     screenshotLink,
     checkLabel,
     statusLabel,

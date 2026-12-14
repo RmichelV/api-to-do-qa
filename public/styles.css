@@ -586,6 +586,56 @@ body.auth-body {
 .qa-admin-table .qa-url { display: block; max-width: 100%; }
 .qa-admin-table .qa-nowrap { width: auto; }
 
+/* table-updates R1: the nine standard columns of every QA table. Fixed
+   columns, one line per cell, long text cut with an ellipsis (full text in
+   the tooltip); a narrow screen scrolls sideways inside .admin-table-wrap. */
+.qa-std-table { table-layout: fixed; min-width: 110rem; }
+.qa-std-table th,
+.qa-std-table td {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  vertical-align: middle;
+}
+.qa-std-table .qa-col-id { width: 11rem; }
+.qa-std-table .qa-col-person { width: 9.5rem; }
+.qa-std-table .qa-col-status { width: 10rem; }
+.qa-std-table .qa-col-text { width: 13rem; }
+.qa-std-table .qa-col-date { width: 9.5rem; }
+.qa-std-table .qa-col-action { width: 7rem; }
+.qa-std-table .qa-col-link { width: 18rem; }
+.qa-std-table .qa-url { display: block; max-width: 100%; }
+/* The ID cell may hold the "Edit Task ID" button and its inline editor. */
+.qa-std-table td.qa-cell-id { white-space: normal; overflow: visible; }
+.qa-std-table td.qa-cell-id .myqa-task-id { vertical-align: middle; }
+.qa-std-table td.qa-cell-id .admin-row input { width: 7rem; min-width: 0; }
+.qa-edit-btn {
+  margin-left: 0.4rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.4;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.qa-edit-btn:hover { background: #e0e7ff; border-color: #a5b4fc; }
+.qa-edit-btn:focus-visible { outline: 2px solid #6366f1; outline-offset: 1px; }
+.qa-fix-editor textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font: inherit;
+  resize: vertical;
+}
+
 /* F8 / D40: "Delete this month" and its confirmation. */
 .ctrl-btn:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
 .qa-danger-dialog { width: min(520px, calc(100vw - 2rem)); }

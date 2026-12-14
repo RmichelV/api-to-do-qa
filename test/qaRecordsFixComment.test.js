@@ -235,7 +235,34 @@ test('the QA Fix Comment body is validated', { skip: skipReason }, async (t) => 
   assert.deepEqual(await storedFixComment(pool, closedId), before);
 });
 
-test('Shadow and Admin read the QA Fix Comment in their lists', { skip: skipReason }, async (t) => {
+// table-updates F2: My QA shows the nine standard columns, so the owner's
+// list carries the names and — only for a CLOSED QA (D10) — the Shadow's
+// status and comment. An open QA under review never leaks the draft.
+test('My QA lists the names and the review of closed QA only', { skip: skipReason }, async (t) => {
+  const { base, pool } = await startApp(t);
+  const { shadowId, closedId, openId } = await seedScenario(pool);
+  // A Shadow is writing a draft on the open QA.
+  await qaRecordRepository.takeRecord(pool, { id: openId, reviewerId: shadowId });
+  await qaRecordRepository.updateReview(pool, { id: openId, reviewerId: shadowId, qaStatus: 'Failed draft', qaComment: 'Draft' });
+
+  const owner = await loginAs(base, 'fix-owner@example.com');
+  const { records } = await (await call(base, 'GET', '/api/qa-records/mine', owner)).json();
+
+  const closed = records.find((r) => r.id === closedId);
+  assert.equal(closed.ownerFullName, 'Fix Owner');
+  assert.equal(closed.closedByName, 'Fix Shadow');
+  assert.equal(closed.qaStatus, 'Passed');
+  assert.equal(closed.qaComment, 'Looks good');
+
+  const open = records.find((r) => r.id === openId);
+  assert.equal(open.ownerFullName, 'Fix Owner');
+  assert.ok(!('closedByName' in open));
+  assert.ok(!('qaStatus' in open));
+  assert.ok(!('qaComment' in open));
+  assert.ok(!('checklist' in open));
+});
+
+test('Shadow and Admin read the QA Fix Comment in their lists',{ skip: skipReason }, async (t) => {
   const { base, pool } = await startApp(t);
   const { closedId } = await seedScenario(pool);
   const owner = await loginAs(base, 'fix-owner@example.com');

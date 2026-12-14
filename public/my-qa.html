@@ -77,13 +77,32 @@
             <button type="button" id="mq-refresh" class="ctrl-btn ctrl-btn--link">Refresh</button>
           </div>
           <div class="admin-table-wrap">
-            <table class="admin-table" id="mq-table">
+            <!-- table-updates R1: the nine standard columns, same order in every
+                 QA table, plus the actions. -->
+            <table class="admin-table qa-std-table" id="mq-table">
+              <colgroup>
+                <col class="qa-col-person" />
+                <col class="qa-col-id" />
+                <col class="qa-col-status" />
+                <col class="qa-col-text" />
+                <col class="qa-col-person" />
+                <col class="qa-col-date" />
+                <col class="qa-col-text" />
+                <col class="qa-col-date" />
+                <col class="qa-col-link" />
+                <col class="qa-col-action" />
+              </colgroup>
               <thead>
                 <tr>
-                  <th scope="col">Task ID</th>
-                  <th scope="col">Page</th>
-                  <th scope="col">Saved</th>
-                  <th scope="col">Status</th>
+                  <th scope="col">Name</th>
+                  <th scope="col">ID / Task / Case Number</th>
+                  <th scope="col">QA Status</th>
+                  <th scope="col">QA Comment</th>
+                  <th scope="col">QA Completed by</th>
+                  <th scope="col">Date QA Completed</th>
+                  <th scope="col">QA Fix Comment</th>
+                  <th scope="col">Date</th>
+                  <th scope="col">CMS Link</th>
                   <th scope="col">Action</th>
                 </tr>
               </thead>
@@ -133,6 +152,20 @@
           <div id="mq-view-checklist"></div>
         </section>
       </div>
+
+      <!-- table-updates R3: the owner writes what they fixed, only once the
+           QA Shadow closed the QA (hidden while it is open). Outside
+           #mq-view-body, so the editor never goes into the PDF. -->
+      <section class="myqa-view__block qa-fix-editor" id="mq-fix" hidden>
+        <label for="mq-fix-input" class="admin-subtitle">QA Fix Comment</label>
+        <p class="admin-note">Write what you fixed after the QA Shadow review. You can edit it later.</p>
+        <textarea id="mq-fix-input" rows="4" maxlength="4000"></textarea>
+        <p id="mq-fix-error" class="auth-error" role="alert" hidden></p>
+        <p id="mq-fix-success" class="auth-success" role="status" hidden></p>
+        <div class="qa-actions">
+          <button type="button" id="mq-fix-save" class="ctrl-btn ctrl-btn--pdf">Save fix comment</button>
+        </div>
+      </section>
 
       <!-- F6: only a closed QA can be downloaded (the button is hidden for
            an open one) and the PDF is built from #mq-view-body. -->

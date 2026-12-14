@@ -188,25 +188,31 @@ export async function releaseShadowReviews(pool, reviewerId, now = new Date()) {
 // the month boundaries in Bolivia time (D13) are computed by the service.
 // `from` is inclusive and `to` exclusive ([from, to)), newest record first.
 // Bugs are not included: use findByTaskId for a single record's detail.
+// table-updates F2: each row also carries the owner's name and the name of
+// whoever closed it (owner_full_name / closed_by_name).
 export async function list(pool, { ownerId, from, to } = {}) {
   const where = [];
   const params = [];
   if (ownerId !== undefined) {
-    where.push('owner_id = ?');
+    where.push('r.owner_id = ?');
     params.push(ownerId);
   }
   if (from !== undefined) {
-    where.push('created_at >= ?');
+    where.push('r.created_at >= ?');
     params.push(from);
   }
   if (to !== undefined) {
-    where.push('created_at < ?');
+    where.push('r.created_at < ?');
     params.push(to);
   }
+  const columns = RECORD_COLUMNS.split(', ').map((column) => `r.${column}`).join(', ');
   const sql =
-    `SELECT ${RECORD_COLUMNS} FROM qa_records` +
+    `SELECT ${columns}, owner.full_name AS owner_full_name, closer.full_name AS closed_by_name ` +
+    'FROM qa_records r ' +
+    'INNER JOIN users owner ON owner.id = r.owner_id ' +
+    'LEFT JOIN users closer ON closer.id = r.closed_by' +
     (where.length > 0 ? ` WHERE ${where.join(' AND ')}` : '') +
-    ' ORDER BY created_at DESC, id DESC';
+    ' ORDER BY r.created_at DESC, r.id DESC';
   const [rows] = await pool.execute(sql, params);
   return rows.map(mapRecord);
 }

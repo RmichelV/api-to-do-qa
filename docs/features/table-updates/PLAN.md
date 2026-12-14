@@ -43,7 +43,7 @@ Las tablas suman al final la columna de botones (Open / Review), sin cambios. Do
 | Fase | Contenido | Estado |
 |---|---|---|
 | F1 | Servidor de QA Fix Comment: migración `008`, `PATCH /api/qa-records/:id/fix-comment`, campo `qaFixComment` en las respuestas | completada (commit de F1) |
-| F2 | My QA: tabla con las 9 columnas + editar QA Fix Comment en la vista del QA cerrado | pendiente |
+| F2 | My QA: tabla con las 9 columnas + editar QA Fix Comment en la vista del QA cerrado | completada (commit de F2) |
 | F3 | Shadow Queue e History: tablas con las 9 columnas (QA Fix Comment solo lectura) | pendiente |
 | F4 | Admin All QA con las 9 columnas + los dos CSV con el encabezado nuevo | pendiente |
 | F5 | Cierre: revisar este plan y la prueba manual completa | pendiente |
@@ -66,8 +66,20 @@ Las tablas suman al final la columna de botones (Open / Review), sin cambios. Do
 
 ### F2: My QA
 
-- [ ] Tabla con las 9 columnas + columna de botones.
-- [ ] En la vista del QA cerrado, campo para escribir y guardar QA Fix Comment.
+**Archivos:** `public/qa-view.js`, `public/my-qa.html`, `public/my-qa.js`, `public/styles.css`, `src/repositories/qaRecordRepository.js`, `src/services/qaRecordService.js`, `test/qaRecordsFixComment.test.js`.
+
+- [x] Celdas compartidas: `QaView.standardCells(record)` y `QaView.STANDARD_COLUMNS` en `qa-view.js` (las reusan F3 y F4). Estilo `.qa-std-table`: columnas fijas, texto largo cortado con "…" y completo en el tooltip, scroll lateral en pantallas angostas.
+- [x] `GET /api/qa-records/mine` trae el nombre del dueño y de quien cerró, y el QA Status y QA Comment **solo si el QA está cerrado** (D10: el borrador de un Shadow nunca le llega al dueño).
+- [x] Tabla de My QA con las 9 columnas + Action. Un QA abierto conserva "Edit Task ID" dentro de la celda del ID.
+- [x] En "View" de un QA cerrado: campo "QA Fix Comment" con "Save fix comment". Oculto si el QA está abierto. Queda fuera del PDF.
+- [x] Test nuevo en `test/qaRecordsFixComment.test.js` (RED → GREEN): la lista trae los nombres y la revisión solo del QA cerrado.
+- [x] Verificado en el navegador (base de test): encabezados en orden, datos del QA cerrado, guardado del QA Fix Comment y campo oculto en un QA abierto.
+
+**Prueba manual:**
+1. `npm run migrate` (aplica la 008) y reiniciar el servidor.
+2. Como dueño, abrir **My QA**: ver las 9 columnas.
+3. Abrir **View** de un QA cerrado → escribir el QA Fix Comment → **Save fix comment** → aparece en la columna de la tabla.
+4. Abrir **View** de un QA abierto → no aparece el campo.
 
 ### F3: Shadow
 
@@ -88,3 +100,4 @@ Las tablas suman al final la columna de botones (Open / Review), sin cambios. Do
 
 - **T1.** Un usuario que no es el dueño recibe 404 (no 403) al escribir un QA Fix Comment, igual que el resto de las rutas del dueño: así no se puede averiguar si un QA existe.
 - **T2.** "Una vez que" se leyó como "cuando": el QA Fix Comment se puede editar las veces que haga falta mientras el QA esté cerrado.
+- **T3.** `GET /api/qa-records/mine` ahora trae el QA Status y el QA Comment de los QA **cerrados** (antes nunca, regla de F3/D33), porque la tabla de My QA los muestra. Un QA abierto no trae esas claves: el borrador del Shadow sigue sin llegarle al dueño (D10). Se actualizó el test de `qaRecordsApi.test.js` que fijaba la regla vieja.

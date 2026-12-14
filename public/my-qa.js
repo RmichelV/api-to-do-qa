@@ -33,6 +33,12 @@ const viewComment = document.getElementById('mq-view-comment');
 const viewChecklist = document.getElementById('mq-view-checklist');
 const viewActions = document.getElementById('mq-view-actions');
 const pdfButton = document.getElementById('mq-view-pdf');
+// table-updates R3: the owner's QA Fix Comment, closed QA only.
+const fixBlock = document.getElementById('mq-fix');
+const fixInput = document.getElementById('mq-fix-input');
+const fixError = document.getElementById('mq-fix-error');
+const fixSuccess = document.getElementById('mq-fix-success');
+const fixSave = document.getElementById('mq-fix-save');
 
 let records = [];
 // The QA currently open in the dialog (F6): the PDF is built from it and
@@ -61,15 +67,6 @@ function redirectToLogin() {
   window.location.href = '/login.html';
 }
 
-// The API stores UTC (design §4): only append "Z" when there is no zone.
-function formatDate(value) {
-  if (!value) return '—';
-  const raw = String(value);
-  const iso = /[zZ]|[+-]\d{2}:?\d{2}$/.test(raw) ? raw : `${raw.replace(' ', 'T')}Z`;
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? raw : date.toLocaleString();
-}
-
 function actionButton(label, action, variant = 'ctrl-btn--link') {
   const button = document.createElement('button');
   button.type = 'button';
@@ -79,33 +76,6 @@ function actionButton(label, action, variant = 'ctrl-btn--link') {
   button.dataset.action = action;
   button.textContent = label;
   return button;
-}
-
-function taskIdCell(record) {
-  const cell = document.createElement('td');
-  cell.className = 'qa-nowrap';
-  cell.dataset.role = 'task-id';
-  const value = document.createElement('span');
-  value.className = 'myqa-task-id';
-  value.textContent = record.taskId;
-  cell.append(value);
-  if (!record.closedAt) {
-    const wrap = document.createElement('div');
-    wrap.className = 'qa-actions qa-actions--below';
-    wrap.append(actionButton('Edit Task ID', 'edit'));
-    cell.append(wrap);
-  }
-  return cell;
-}
-
-function statusCell(record) {
-  const cell = document.createElement('td');
-  cell.className = 'qa-nowrap';
-  const badge = document.createElement('span');
-  badge.className = `admin-badge ${record.closedAt ? 'admin-badge--closed' : 'admin-badge--on'}`;
-  badge.textContent = record.closedAt ? 'Closed' : 'Open';
-  cell.append(badge);
-  return cell;
 }
 
 // D33: every row can open the read-only view of its saved QA.
@@ -119,18 +89,24 @@ function actionCell() {
   return cell;
 }
 
+// table-updates R1: the nine standard columns (qa-view.js), plus the
+// actions. While the QA is open the ID cell keeps its "Edit Task ID".
 function buildRow(record) {
   const row = document.createElement('tr');
   row.dataset.id = record.id;
-
-  const page = document.createElement('td');
-  page.append(QaView.pageLink(record.pageUrl));
-
-  const saved = document.createElement('td');
-  saved.className = 'qa-nowrap';
-  saved.textContent = formatDate(record.createdAt);
-
-  row.append(taskIdCell(record), page, saved, statusCell(record), actionCell());
+  const cells = QaView.standardCells(record);
+  if (!record.closedAt) {
+    // A small pencil next to the ID, not a full-size button under it.
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'qa-edit-btn';
+    edit.dataset.action = 'edit';
+    edit.title = 'Edit Task ID';
+    edit.setAttribute('aria-label', `Edit Task ID ${record.taskId}`);
+    edit.textContent = '✎ Edit';
+    cells[1].append(edit);
+  }
+  row.append(...cells, actionCell());
   return row;
 }
 
@@ -324,7 +300,57 @@ function renderView(record) {
   }
 
   renderReview(record);
+  renderFixEditor(record);
 }
+
+// ── table-updates R3: the QA Fix Comment ───────────────────────────────
+// Only for a CLOSED QA; the server repeats the rule (409 while it is open,
+// 404 for anybody but the owner).
+function renderFixEditor(record) {
+  const closed = Boolean(record.closedAt);
+  fixBlock.hidden = !closed;
+  fixError.hidden = true;
+  fixSuccess.hidden = true;
+  fixSave.disabled = false;
+  fixInput.value = closed ? record.qaFixComment ?? '' : '';
+}
+
+async function saveFixComment() {
+  if (!viewing?.closedAt) return;
+  const record = viewing;
+  fixError.hidden = true;
+  fixSuccess.hidden = true;
+  fixSave.disabled = true;
+  try {
+    const response = await fetch(`/api/qa-records/${record.id}/fix-comment`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ qaFixComment: fixInput.value }),
+    });
+    const body = await response.json().catch(() => null);
+    if (response.status === 401 && body?.error === 'unauthenticated') {
+      redirectToLogin();
+      return;
+    }
+    if (!response.ok) {
+      fixError.textContent = body?.message ?? `The server answered ${response.status}.`;
+      fixError.hidden = false;
+      return;
+    }
+    viewing = { ...record, qaFixComment: body?.record?.qaFixComment ?? null };
+    fixInput.value = viewing.qaFixComment ?? '';
+    fixSuccess.textContent = viewing.qaFixComment ? 'Fix comment saved.' : 'Fix comment cleared.';
+    fixSuccess.hidden = false;
+    await loadRecords();
+  } catch {
+    fixError.textContent = 'Could not reach the server. Try again.';
+    fixError.hidden = false;
+  } finally {
+    fixSave.disabled = false;
+  }
+}
+
+fixSave.addEventListener('click', saveFixComment);
 
 async function openView(record) {
   clearFeedback();
