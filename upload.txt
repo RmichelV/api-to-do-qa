@@ -1,0 +1,22 @@
+PASOS PARA SUBIR LOS CAMBIOS AL SERVIDOR
+
+1. Abre PowerShell en la carpeta del proyecto:
+   cd "C:\Users\Richard Villalba\Documents\QA\api-to-do-qa"
+
+2. Confirma que los cambios ya están fusionados en la rama de producción y cámbiate a ella:
+   git switch v1_online
+   git status --short --branch
+
+3. Envía el proyecto al servidor y reconstruye los contenedores:
+   cmd /c "tar -czf - --exclude=node_modules --exclude=.git --exclude=.env . | ssh root@179.236.67.98 ""set -e; mkdir -p /opt/api-to-do-qa; tar -xzf - -C /opt/api-to-do-qa; cd /opt/api-to-do-qa; docker compose up -d --build --remove-orphans; docker compose ps"""
+
+4. Cuando SSH lo solicite, escribe la contraseña del servidor directamente en la terminal.
+
+5. Comprueba que el sitio responde por IPv4:
+   curl.exe -4 -sS -o NUL -w "HTTP %{http_code}\n" https://bughunterssite.com/
+
+6. Comprueba que la ruta de lectura de imágenes está disponible (HTTP 400 es esperado porque la solicitud no incluye una URL):
+   curl.exe -4 -sS -o NUL -w "HTTP %{http_code}\n" -X POST -H "Content-Type: application/json" -d "{}" https://bughunterssite.com/api/image-reading/scan
+
+7. Si necesitas revisar los logs de la aplicación:
+   ssh root@179.236.67.98 "cd /opt/api-to-do-qa && docker compose logs --tail=30 app"

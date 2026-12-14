@@ -2,7 +2,8 @@
 import { compareTextContent } from './textReadingService.js';
 import { compareMobileTextContent } from './textReadingMobileService.js';
 import { addHttpStatusesToAnchors, compareH1Snapshots } from './linkReadingService.js';
-import { readImages } from './imageReadingService.js';
+import { readImages, readImagesMobile } from './imageReadingService.js';
+import { extractAndValidateAnchors } from './anchorReadingService.js';
 
 // Kept for cancel compatibility
 export const activeBrowsersFull = new Set();
@@ -10,7 +11,7 @@ export const activeBrowsersFull = new Set();
 export const runFullAnalysis = async (url, coText = '', { includeLinkStatuses = true } = {}) => {
   console.log(`[full-analysis] Start for ${url}`);
 
-  const [desktop, mobileRawText, imageScan] = await Promise.all([
+  const [desktop, mobileRawText, imageScan, mobileImageScan, anchorValidation] = await Promise.all([
     scrapePageContent(url),
     scrapePageContentMobile(url).catch(err => {
       console.warn('[full-analysis] Mobile scrape failed:', err?.message);
@@ -19,6 +20,14 @@ export const runFullAnalysis = async (url, coText = '', { includeLinkStatuses = 
     readImages(url).catch(err => {
       console.warn('[full-analysis] Image scan failed:', err?.message);
       return { images: [], error: err?.message || 'Image scan failed' };
+    }),
+    readImagesMobile(url).catch(err => {
+      console.warn('[full-analysis] Mobile image scan failed:', err?.message);
+      return { images: [], error: err?.message || 'Mobile image scan failed' };
+    }),
+    extractAndValidateAnchors(url).catch(err => {
+      console.warn('[full-analysis] Anchor validation failed:', err?.message);
+      return { anchors: [], misconfiguredAnchors: [], error: err?.message || 'Anchor validation failed' };
     }),
   ]);
 
@@ -55,8 +64,11 @@ export const runFullAnalysis = async (url, coText = '', { includeLinkStatuses = 
       ...(coText ? { result: mobileText.result, details: mobileText.details } : {}),
       h1Texts: mobileH1Data.h1Texts || [],
       srOnlyText: mobileH1Data.srOnlyText || null,
+      images: mobileImageScan.images || [],
+      imageError: mobileImageScan.error || null,
     },
     h1Comparison,
+    anchorValidation,
     images: imageScan.images || [],
     imageError: imageScan.error || null,
   };

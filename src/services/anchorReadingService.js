@@ -2,8 +2,6 @@ import * as cheerio from 'cheerio';
 import { getRandomUserAgent } from '../utils/stealth.js';
 
 export const activeAnchorFetchControllers = new Set();
-const MAX_FORBIDDEN_ATTEMPTS = 5;
-const FORBIDDEN_RETRY_DELAY_MS = 1000;
 
 // ─────────────────────────────────────────────
 // Helpers compartidos
@@ -44,22 +42,7 @@ function checkTargetsInHtml(html, anchors) {
 	}));
 }
 
-function delay(ms, signal) {
-	return new Promise((resolve, reject) => {
-		const timer = setTimeout(() => {
-			signal.removeEventListener('abort', onAbort);
-			resolve();
-		}, ms);
-		const onAbort = () => {
-			clearTimeout(timer);
-			reject(signal.reason);
-		};
-		signal.addEventListener('abort', onAbort, { once: true });
-		if (signal.aborted) onAbort();
-	});
-}
-
-async function fetchAndValidateAnchors(url, { retryDelayMs = FORBIDDEN_RETRY_DELAY_MS } = {}) {
+async function fetchAndValidateAnchors(url) {
 	const controller = new AbortController();
 	activeAnchorFetchControllers.add(controller);
 	let html;
@@ -69,25 +52,13 @@ async function fetchAndValidateAnchors(url, { retryDelayMs = FORBIDDEN_RETRY_DEL
 			'Accept-Language': 'en-US,en;q=0.9',
 		};
 
-		for (let attempt = 1; attempt <= MAX_FORBIDDEN_ATTEMPTS; attempt++) {
-			const timer = setTimeout(() => controller.abort(), 15000);
-			try {
-				const response = await fetch(url, { headers, signal: controller.signal });
-				if (response.status === 403) {
-					try { await response.body?.cancel(); } catch {}
-					if (attempt === MAX_FORBIDDEN_ATTEMPTS) {
-						throw new Error(`HTTP 403 after ${MAX_FORBIDDEN_ATTEMPTS} attempts`);
-					}
-				} else {
-					if (!response.ok) throw new Error(`HTTP ${response.status}`);
-					html = await response.text();
-					break;
-				}
-			} finally {
-				clearTimeout(timer);
-			}
-
-			await delay(retryDelayMs * 2 ** (attempt - 1), controller.signal);
+		const timer = setTimeout(() => controller.abort(), 15000);
+		try {
+			const response = await fetch(url, { headers, signal: controller.signal });
+			if (!response.ok) throw new Error(`HTTP ${response.status}`);
+			html = await response.text();
+		} finally {
+			clearTimeout(timer);
 		}
 	} finally {
 		activeAnchorFetchControllers.delete(controller);
@@ -103,4 +74,4 @@ async function fetchAndValidateAnchors(url, { retryDelayMs = FORBIDDEN_RETRY_DEL
 	return { anchors, misconfiguredAnchors: misconfigured };
 }
 
-export const extractAndValidateAnchors = async (url, options) => fetchAndValidateAnchors(url, options);
+export const extractAndValidateAnchors = async (url) => fetchAndValidateAnchors(url);

@@ -1022,12 +1022,14 @@
           });
           const data = await resp.json();
           if (!resp.ok) throw new Error((data && data.error) || resp.statusText);
-          output.innerHTML = renderImageTable(data.images || [], url);
-          recordQaImages(data.images);
+          output.innerHTML = renderImageTable(data.images || [], url, data.imageError || null, "Desktop")
+            + renderImageTable(data.mobileImages || [], url, data.mobileImageError || null, "Mobile");
+          recordQaImages(data.images, data.imageError);
         } catch (error) {
           if (error.name === "AbortError") return;
           setQaCheck("images", { status: "not_run" });
-          output.innerHTML = renderImageTable([], url, error.message);
+          output.innerHTML = renderImageTable([], url, error.message, "Desktop")
+            + renderImageTable([], url, error.message, "Mobile");
         } finally {
           removeAbortController(ac);
         }
@@ -1377,66 +1379,7 @@
           if (!resp.ok)
             throw new Error((data && data.error) || resp.statusText);
           if (data.error) throw new Error(data.error);
-
-          const anchors = data.anchors || [];
-          const misconfiguredAnchors = data.misconfiguredAnchors || [];
-
-          // If no anchors of either type were found
-          if (!anchors.length && !misconfiguredAnchors.length) {
-            anchorDiv.textContent = "No anchors were found in .ddc-wrapper";
-            setQaCheck("anchors", { status: "pass", result: "No anchors were found", total: 0, failed: 0, items: [] });
-            return;
-          }
-
-          let htmlContent = "";
-
-          // Show properly configured anchors
-          if (anchors.length > 0) {
-            const totalExists = anchors.filter((a) => a.targetExists).length;
-            const summaryBadge = totalExists === anchors.length ? "🟢" : "🔴";
-
-            htmlContent += `
-              <div style="margin-bottom:0.4rem;font-size:0.82rem;font-weight:600">
-              ${summaryBadge} ${anchors.length} properly configured anchors — Target exists: ${totalExists}/${anchors.length}
-              </div>
-              ${buildAnchorTable(anchors)}
-            `;
-          }
-
-          // Show misconfigured anchors
-          if (misconfiguredAnchors.length > 0) {
-            htmlContent += `
-              <div style="margin-top:0.8rem;padding-top:0.6rem;border-top:1px solid #fdba74">
-                <div style="margin-bottom:0.4rem;font-size:0.82rem;font-weight:600;color:#c2410c">
-                  ❌ ${misconfiguredAnchors.length} MISCONFIGURED ANCHORS
-                </div>
-                ${buildMisconfiguredAnchorTable(misconfiguredAnchors)}
-              </div>
-            `;
-          }
-
-          anchorDiv.innerHTML = htmlContent;
-
-          // anchors (D3): misconfigured anchors plus anchors whose target
-          // does not exist (FAIL-08 / FAIL-09).
-          const missingTarget = anchors.filter((a) => !a.targetExists);
-          const anchorItems = [
-            ...misconfiguredAnchors.map((a) => qaFinding("FAIL-09", "D", `Misconfigured anchor: ${a.href || a.text}`)),
-            ...missingTarget.map((a) => qaFinding("FAIL-08", "D", `Target missing: ${a.href || a.text}`)),
-          ];
-          const anchorFailures = misconfiguredAnchors.length + missingTarget.length;
-          const anchorParts = [];
-          if (missingTarget.length) anchorParts.push(`${missingTarget.length} without target`);
-          if (misconfiguredAnchors.length) anchorParts.push(`${misconfiguredAnchors.length} misconfigured`);
-          setQaCheck("anchors", {
-            status: anchorFailures ? "fail" : "pass",
-            result: anchorFailures
-              ? `${anchorFailures} anchor issues (${anchorParts.join(", ")})`
-              : `All ${anchors.length} anchors point to an existing section`,
-            total: anchors.length + misconfiguredAnchors.length,
-            failed: anchorFailures,
-            items: anchorItems.slice(0, 20),
-          });
+          renderAnchorResults(data);
         } catch (error) {
           if (error.name === "AbortError") return;
           anchorDiv.textContent = `Error validating anchor links: ${error.message}`;
@@ -1444,6 +1387,69 @@
         } finally {
           removeAbortController(ac);
         }
+      }
+
+      function renderAnchorResults(data) {
+        const anchorDiv = document.getElementById("anchor-output");
+        if (data.error) {
+          anchorDiv.textContent = `Error validating anchor links: ${data.error}`;
+          setQaCheck("anchors", { status: "not_run" });
+          return;
+        }
+
+        const anchors = data.anchors || [];
+        const misconfiguredAnchors = data.misconfiguredAnchors || [];
+        if (!anchors.length && !misconfiguredAnchors.length) {
+          anchorDiv.textContent = "No anchors were found in .ddc-wrapper";
+          setQaCheck("anchors", { status: "pass", result: "No anchors were found", total: 0, failed: 0, items: [] });
+          return;
+        }
+
+        let htmlContent = "";
+        if (anchors.length > 0) {
+          const totalExists = anchors.filter((anchor) => anchor.targetExists).length;
+          const summaryBadge = totalExists === anchors.length ? "🟢" : "🔴";
+          htmlContent += `
+            <div style="margin-bottom:0.4rem;font-size:0.82rem;font-weight:600">
+            ${summaryBadge} ${anchors.length} properly configured anchors — Target exists: ${totalExists}/${anchors.length}
+            </div>
+            ${buildAnchorTable(anchors)}
+          `;
+        }
+
+        if (misconfiguredAnchors.length > 0) {
+          htmlContent += `
+            <div style="margin-top:0.8rem;padding-top:0.6rem;border-top:1px solid #fdba74">
+              <div style="margin-bottom:0.4rem;font-size:0.82rem;font-weight:600;color:#c2410c">
+                ❌ ${misconfiguredAnchors.length} MISCONFIGURED ANCHORS
+              </div>
+              ${buildMisconfiguredAnchorTable(misconfiguredAnchors)}
+            </div>
+          `;
+        }
+
+        anchorDiv.innerHTML = htmlContent;
+
+        // anchors (D3): misconfigured anchors plus anchors whose target
+        // does not exist (FAIL-08 / FAIL-09).
+        const missingTarget = anchors.filter((a) => !a.targetExists);
+        const anchorItems = [
+          ...misconfiguredAnchors.map((a) => qaFinding("FAIL-09", "D", `Misconfigured anchor: ${a.href || a.text}`)),
+          ...missingTarget.map((a) => qaFinding("FAIL-08", "D", `Target missing: ${a.href || a.text}`)),
+        ];
+        const anchorFailures = misconfiguredAnchors.length + missingTarget.length;
+        const anchorParts = [];
+        if (missingTarget.length) anchorParts.push(`${missingTarget.length} without target`);
+        if (misconfiguredAnchors.length) anchorParts.push(`${misconfiguredAnchors.length} misconfigured`);
+        setQaCheck("anchors", {
+          status: anchorFailures ? "fail" : "pass",
+          result: anchorFailures
+            ? `${anchorFailures} anchor issues (${anchorParts.join(", ")})`
+            : `All ${anchors.length} anchors point to an existing section`,
+          total: anchors.length + misconfiguredAnchors.length,
+          failed: anchorFailures,
+          items: anchorItems.slice(0, 20),
+        });
       }
 
       function buildAnchorTable(anchors) {
@@ -1605,7 +1611,7 @@
         }
       }
 
-      function renderImageTable(images, pageUrl, errorMessage = null) {
+      function renderImageTable(images, pageUrl, errorMessage = null, device = "Desktop") {
         let rows;
         if (errorMessage) {
           rows = `<tr><td colspan="5">Image scan failed: ${escapeHtml(errorMessage)}</td></tr>`;
@@ -1632,7 +1638,7 @@
           }).join("");
         }
 
-        return `<table class="anchors-table image-results-table"><caption>Image Reading Service</caption><thead><tr><th>#</th><th>Image URL</th><th>DDC Hosted</th><th>Alt</th><th>Title</th></tr></thead><tbody>${rows}</tbody></table>`;
+        return `<table class="anchors-table image-results-table"><caption>${device} Image Reading Service</caption><thead><tr><th>#</th><th>Image URL</th><th>DDC Hosted</th><th>Alt</th><th>Title</th></tr></thead><tbody>${rows}</tbody></table>`;
       }
 
       // Shared helper to render the comparison summary
@@ -1682,6 +1688,9 @@
         document.getElementById("compare-mobile-summary").textContent = pending;
         document.getElementById("compare-mobile-details").textContent = "";
         document.getElementById("anchors-output").textContent = pending;
+        document.getElementById("anchor-panel").style.display = "";
+        document.getElementById("anchor-section-header").style.display = "";
+        document.getElementById("anchor-output").textContent = pending;
         document.getElementById("h1-summary").textContent = pending;
         document.getElementById("h1-details").textContent = "";
         document.getElementById("images-output").textContent = pending;
@@ -1699,10 +1708,19 @@
 
           const desktop = data.desktop || {};
           const mobile = data.mobile || {};
+          renderAnchorResults(data.anchorValidation || {
+            error: "Anchor validation data unavailable",
+          });
           document.getElementById("images-output").innerHTML = renderImageTable(
             data.images || [],
             url,
             data.imageError || null,
+            "Desktop",
+          ) + renderImageTable(
+            mobile.images || [],
+            url,
+            mobile.imageError || null,
+            "Mobile",
           );
           recordQaImages(data.images, data.imageError);
 

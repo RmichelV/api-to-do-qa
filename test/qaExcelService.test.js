@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseQaCsv, runQaRow } from '../src/services/qaExcelService.js';
+import { decodeCsvBytes } from '../public/csv-header.js';
 
 const sampleRow = {
   'Deliverable Id': 'D-100',
@@ -38,6 +39,21 @@ test('parses CSV rows with quoted commas and validates required headers', () => 
   assert.equal(rows[0]['Completed Copy'], 'Text, with comma');
   assert.equal(rows[0]['Calls to Action'], '/finance,/contact');
   assert.throws(() => parseQaCsv('Deliverable Id,Website\nD-1,www.ford.com'), /Missing required columns/);
+});
+
+test('preserves an en dash in Completed Copy from a Windows-1252 CSV', () => {
+  const beforeDash = new TextEncoder().encode(
+    'Deliverable Id;Website;Links;Calls to Action;Completed Copy;Completed Page URL\r\nD-1;www.ford.com;;;Platinum ',
+  );
+  const afterDash = new TextEncoder().encode(' Luxury features;www.ford.com/page.htm\r\n');
+  const bytes = new Uint8Array(beforeDash.length + 1 + afterDash.length);
+  bytes.set(beforeDash);
+  bytes[beforeDash.length] = 0x96;
+  bytes.set(afterDash, beforeDash.length + 1);
+
+  const [row] = parseQaCsv(decodeCsvBytes(bytes));
+
+  assert.equal(row['Completed Copy'], 'Platinum – Luxury features');
 });
 
 test('parses the workspace-style semicolon CSV without the redundant URL column', () => {
@@ -116,6 +132,46 @@ test('fails only the affected checks and reports missing required links', async 
   assert.deepEqual(result.linkResult.missing, ['/inventory/index.htm', '/finance.htm']);
   assert.equal(result.anchorResult.passed, false);
   assert.equal(result.imageResult.passed, false);
+});
+
+test('reuses anchors returned by full analysis without running a separate anchor scan', async () => {
+  const analysis = structuredClone(passingAnalysis);
+  analysis.anchorValidation = {
+    anchors: [{ text: 'Contact', href: '#contact', targetExists: true }],
+    misconfiguredAnchors: [],
+  };
+  let separateScanCalled = false;
+  const result = await runQaRow(sampleRow, {
+    analyzePage: async () => analysis,
+    analyzeAnchors: async () => {
+      separateScanCalled = true;
+      throw new Error('Should use the full analysis result');
+    },
+  });
+
+  assert.equal(separateScanCalled, false);
+  assert.equal(result.anchorResult.passed, true);
+  assert.equal(result.finalStatus, 'Passed');
+});
+
+test('fails the image check when a mobile image is invalid', async () => {
+  const analysis = structuredClone(passingAnalysis);
+  analysis.mobile.images = [{
+    status: 'Failed',
+    ddcHosted: true,
+    hasAlt: false,
+    hasTitle: false,
+    titleRequired: true,
+    src: '/mobile-image.jpg',
+  }];
+  const result = await runQaRow(sampleRow, {
+    analyzePage: async () => analysis,
+    analyzeAnchors: async () => ({ anchors: [], misconfiguredAnchors: [] }),
+  });
+
+  assert.equal(result.imageResult.passed, false);
+  assert.match(result.imageResult.failures[0], /^Mobile: \/mobile-image\.jpg/);
+  assert.equal(result.finalStatus, 'Failed');
 });
 
 test('treats a matching sr-only-only H1 as passed', async () => {

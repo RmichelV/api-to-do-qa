@@ -5,6 +5,7 @@ import {
   activeAnchorFetchControllers,
   extractAndValidateAnchors,
 } from '../src/services/anchorReadingService.js';
+import { runFullAnalysis } from '../src/services/fullAnalysisService.js';
 
 test('anchor analysis fetches once and returns anchors from the downloaded HTML', async (t) => {
   let requests = 0;
@@ -46,57 +47,11 @@ test('anchor analysis fetches once and returns anchors from the downloaded HTML'
   }]);
 });
 
-test('anchor analysis retries 403 and uses the first later successful response', async (t) => {
+test('anchor analysis returns 403 after a single request', async (t) => {
   let requests = 0;
   const server = createServer((_, response) => {
     requests++;
-    if (requests === 1) {
-      response.writeHead(403, { 'content-type': 'text/html' });
-      response.end('Forbidden');
-      return;
-    }
-    response.writeHead(200, { 'content-type': 'text/html' });
-    response.end('<div class="ddc-wrapper"><a href="#contact">Contact</a><div id="contact"></div></div>');
-  });
-
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise((resolve, reject) => {
-    server.close(error => error ? reject(error) : resolve());
-  }));
-
-  const { port } = server.address();
-  const result = await extractAndValidateAnchors(`http://127.0.0.1:${port}/`, { retryDelayMs: 0 });
-
-  assert.equal(requests, 2);
-  assert.deepEqual(result.anchors, [{ text: 'Contact', href: '#contact', targetExists: true }]);
-});
-
-test('anchor analysis stops retrying when the upstream returns 404', async (t) => {
-  let requests = 0;
-  const server = createServer((_, response) => {
-    requests++;
-    response.writeHead(requests === 1 ? 403 : 404, { 'content-type': 'text/plain' });
-    response.end(requests === 1 ? 'Forbidden' : 'Not Found');
-  });
-
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise((resolve, reject) => {
-    server.close(error => error ? reject(error) : resolve());
-  }));
-
-  const { port } = server.address();
-  await assert.rejects(
-    extractAndValidateAnchors(`http://127.0.0.1:${port}/`, { retryDelayMs: 0 }),
-    /HTTP 404/
-  );
-  assert.equal(requests, 2);
-});
-
-test('anchor analysis stops after five consecutive 403 responses', async (t) => {
-  let requests = 0;
-  const server = createServer((_, response) => {
-    requests++;
-    response.writeHead(403, { 'content-type': 'text/plain' });
+    response.writeHead(403, { 'content-type': 'text/html' });
     response.end('Forbidden');
   });
 
@@ -107,10 +62,32 @@ test('anchor analysis stops after five consecutive 403 responses', async (t) => 
 
   const { port } = server.address();
   await assert.rejects(
-    extractAndValidateAnchors(`http://127.0.0.1:${port}/`, { retryDelayMs: 0 }),
-    /HTTP 403 after 5 attempts/
+    extractAndValidateAnchors(`http://127.0.0.1:${port}/`),
+    /HTTP 403/
   );
-  assert.equal(requests, 5);
+
+  assert.equal(requests, 1);
+});
+
+test('anchor analysis returns 404 after a single request', async (t) => {
+  let requests = 0;
+  const server = createServer((_, response) => {
+    requests++;
+    response.writeHead(404, { 'content-type': 'text/plain' });
+    response.end('Not Found');
+  });
+
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve, reject) => {
+    server.close(error => error ? reject(error) : resolve());
+  }));
+
+  const { port } = server.address();
+  await assert.rejects(
+    extractAndValidateAnchors(`http://127.0.0.1:${port}/`),
+    /HTTP 404/
+  );
+  assert.equal(requests, 1);
 });
 
 test('anchor fetch can be cancelled while the upstream response is pending', async (t) => {
@@ -130,4 +107,34 @@ test('anchor fetch can be cancelled while the upstream response is pending', asy
 
   await assert.rejects(request, { name: 'AbortError' });
   assert.equal(activeAnchorFetchControllers.size, 0);
+});
+
+test('full analysis includes anchor target validation from the anchor service', async (t) => {
+  const server = createServer((_, response) => {
+    response.writeHead(200, { 'content-type': 'text/html' });
+    response.end(`
+      <div class="ddc-wrapper">
+        <a href="#missing">Jump to missing section</a>
+      </div>
+    `);
+  });
+
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve, reject) => {
+    server.close(error => error ? reject(error) : resolve());
+  }));
+
+  const { port } = server.address();
+  const result = await runFullAnalysis(`http://127.0.0.1:${port}/`, '', {
+    includeLinkStatuses: false,
+  });
+
+  assert.deepEqual(result.anchorValidation, {
+    anchors: [{
+      text: 'Jump to missing section',
+      href: '#missing',
+      targetExists: false,
+    }],
+    misconfiguredAnchors: [],
+  });
 });

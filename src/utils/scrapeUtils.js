@@ -25,6 +25,7 @@ const CLEANUP_SELECTORS = [
   '.topbar', '.sitewide-bar', '.cookie-banner', '#onetrust-banner-sdk',
   '[role="dialog"]', '.notification-banner', '.promo-banner',
   '[data-widget-name="chat"]', '.chat-widget', '.ws-hours', '.ws-social', '.ws-share',
+  '.ddc-tracking',
   'script', 'style', 'noscript',
 ];
 
@@ -38,6 +39,19 @@ export const fetchPage = async (url) => {
     headers,
     redirect: 'follow',
   });
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  const html = await res.text();
+  return { $: load(html), html };
+};
+
+const MOBILE_USER_AGENT = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+
+const fetchMobilePage = async (url) => {
+  const headers = {
+    ...buildBrowserHeaders(url),
+    'User-Agent': MOBILE_USER_AGENT,
+  };
+  const res = await fetch(url, { headers, redirect: 'follow' });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   const html = await res.text();
   return { $: load(html), html };
@@ -130,9 +144,14 @@ export const scrapePageContent = async (url) => {
   return { rawText, h1Texts, srOnlyText, anchors };
 };
 
-export const scrapePageImages = async (url) => {
-  const { $ } = await fetchPage(url);
-  const wrapper = $('.ddc-wrapper').first();
+const extractPageImages = ($, { allowBodyFallback = false } = {}) => {
+  let wrapper = $('.ddc-wrapper').first();
+  if (!wrapper.length && allowBodyFallback) {
+    wrapper = $('body').first();
+    if (wrapper.length) {
+      console.warn('[scrapeUtils] mobile images: .ddc-wrapper not found, using body fallback');
+    }
+  }
   if (!wrapper.length) throw new Error('.ddc-wrapper not found in page HTML');
 
   extractCleanText($, wrapper);
@@ -161,6 +180,7 @@ export const scrapePageImages = async (url) => {
     });
     const hasClipPath = imageAndAncestors.some(node => hasClipPathStyle($(node).attr('style') || ''));
     const isImageProxy = image.is('[hidden], [role="presentation"], .d-none, .responsive-image, .dynamic-resize');
+    const hasBackgroundUrl = (style) => /(?:^|;)\s*background(?:-image)?\s*:[^;]*url\s*\(/i.test(style);
     const hasClippedBackgroundSibling = isImageProxy && imageAndAncestors.some(node =>
       $(node).children().toArray().some(sibling => {
         const style = $(sibling).attr('style') || '';
@@ -173,8 +193,8 @@ export const scrapePageImages = async (url) => {
       && imageAndAncestors.some(node => {
         const element = $(node);
         const style = element.attr('style') || '';
-        const hasBackgroundUrl = /(?:^|;)\s*background(?:-image)?\s*:[^;]*url\s*\(/i.test(style);
-        return hasBackgroundUrl || element.attr('data-responsive-image-bg') === 'true' && /url\s*\(/i.test(style);
+        return hasBackgroundUrl(style)
+          || element.attr('data-responsive-image-bg') === 'true' && /url\s*\(/i.test(style);
       });
     if (isBackgroundImageProxy || hasClippedBackgroundSibling) return;
 
@@ -206,18 +226,18 @@ export const scrapePageImages = async (url) => {
   return images;
 };
 
+export const scrapePageImages = async (url) => {
+  const { $ } = await fetchPage(url);
+  return extractPageImages($);
+};
+
+export const scrapePageImagesMobile = async (url) => {
+  const { $ } = await fetchMobilePage(url);
+  return extractPageImages($, { allowBodyFallback: true });
+};
+
 export const scrapeH1DataMobile = async (url) => {
-  const mobileUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
-  const headers = {
-    ...buildBrowserHeaders(url),
-    'User-Agent': mobileUA,
-  };
-
-  const res = await fetch(url, { headers, redirect: 'follow' });
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-
-  const html = await res.text();
-  const $ = load(html);
+  const { $ } = await fetchMobilePage(url);
 
   const h1Texts = [];
   $('h1').not('.sr-only').each((_, el) => {
@@ -237,15 +257,7 @@ export const scrapeH1DataMobile = async (url) => {
  * At the text level, however, the content is the same.
  */
 export const scrapePageContentMobile = async (url) => {
-  const mobileUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
-  const headers = {
-    ...buildBrowserHeaders(url),
-    'User-Agent': mobileUA,
-  };
-  const res = await fetch(url, { headers, redirect: 'follow' });
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-  const html = await res.text();
-  const $ = load(html);
+  const { $ } = await fetchMobilePage(url);
 
   let wrapper = $('.ddc-wrapper').first();
   // Fallback: some servers return different HTML for mobile

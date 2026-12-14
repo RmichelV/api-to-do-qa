@@ -184,14 +184,21 @@ const getAnchorResult = (result) => {
 const getImageResult = (analysis) => {
   if (!analysis) return { passed: false, failures: ['Image scan unavailable'] };
   const failures = [];
-  if (analysis.imageError) failures.push(`Image scan error: ${analysis.imageError}`);
-  for (const image of analysis.images || []) {
-    if (image.status === 'Passed') continue;
-    const issues = [];
-    if (!image.ddcHosted) issues.push('not DDC-hosted');
-    if (!image.hasAlt) issues.push('missing alt');
-    if (image.titleRequired && !image.hasTitle) issues.push('missing title');
-    failures.push(`${image.imageUrl || image.src || 'Image'} (${issues.join(', ') || 'failed'})`);
+  const imageScans = [
+    { device: 'Desktop', images: analysis.images || [], error: analysis.imageError },
+    { device: 'Mobile', images: analysis.mobile?.images || [], error: analysis.mobile?.imageError },
+  ];
+
+  for (const scan of imageScans) {
+    if (scan.error) failures.push(`${scan.device} image scan error: ${scan.error}`);
+    for (const image of scan.images) {
+      if (image.status === 'Passed') continue;
+      const issues = [];
+      if (!image.ddcHosted) issues.push('not DDC-hosted');
+      if (!image.hasAlt) issues.push('missing alt');
+      if (image.titleRequired && !image.hasTitle) issues.push('missing title');
+      failures.push(`${scan.device}: ${image.imageUrl || image.src || 'Image'} (${issues.join(', ') || 'failed'})`);
+    }
   }
   return { passed: failures.length === 0, failures };
 };
@@ -215,14 +222,21 @@ export const runQaRow = async (row, services = {}) => {
   }
 
   if (normalizedUrl) {
-    const [analysisResult, anchorResult] = await Promise.allSettled([
-      analyzePage(normalizedUrl, copy, { includeLinkStatuses: false }),
-      analyzeAnchors(normalizedUrl),
+    const [analysisResult] = await Promise.allSettled([
+      Promise.resolve().then(() => analyzePage(normalizedUrl, copy, { includeLinkStatuses: false })),
     ]);
     if (analysisResult.status === 'fulfilled') analysis = analysisResult.value;
     else serviceErrors.push(`Page analysis: ${analysisResult.reason?.message || 'Unknown error'}`);
-    if (anchorResult.status === 'fulfilled') anchorData = anchorResult.value;
-    else serviceErrors.push(`Anchor check: ${anchorResult.reason?.message || 'Unknown error'}`);
+
+    if (analysis?.anchorValidation !== undefined) {
+      anchorData = analysis.anchorValidation;
+    } else {
+      const anchorResult = await Promise.allSettled([
+        Promise.resolve().then(() => analyzeAnchors(normalizedUrl)),
+      ]);
+      if (anchorResult[0].status === 'fulfilled') anchorData = anchorResult[0].value;
+      else serviceErrors.push(`Anchor check: ${anchorResult[0].reason?.message || 'Unknown error'}`);
+    }
   }
 
   const copyResult = getCopyResult(copy, analysis);
