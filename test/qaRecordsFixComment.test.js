@@ -249,6 +249,8 @@ test('My QA lists the names and the review of closed QA only', { skip: skipReaso
   const { records } = await (await call(base, 'GET', '/api/qa-records/mine', owner)).json();
 
   const closed = records.find((r) => r.id === closedId);
+  // The Name column shows the owner's email.
+  assert.equal(closed.ownerEmail, 'fix-owner@example.com');
   assert.equal(closed.ownerFullName, 'Fix Owner');
   assert.equal(closed.closedByName, 'Fix Shadow');
   assert.equal(closed.qaStatus, 'Passed');
@@ -264,13 +266,22 @@ test('My QA lists the names and the review of closed QA only', { skip: skipReaso
 
 test('Shadow and Admin read the QA Fix Comment in their lists',{ skip: skipReason }, async (t) => {
   const { base, pool } = await startApp(t);
-  const { closedId } = await seedScenario(pool);
+  const { closedId, openId } = await seedScenario(pool);
   const owner = await loginAs(base, 'fix-owner@example.com');
   await call(base, 'PATCH', `/api/qa-records/${closedId}/fix-comment`, owner, { qaFixComment: 'Fixed it' });
 
   const shadow = await loginAs(base, 'fix-shadow@example.com');
   const history = await (await call(base, 'GET', '/api/qa-records/history', shadow)).json();
-  assert.equal(history.records.find((r) => r.id === closedId).qaFixComment, 'Fixed it');
+  const reviewed = history.records.find((r) => r.id === closedId);
+  assert.equal(reviewed.qaFixComment, 'Fixed it');
+  // table-updates F3: the rest of what the nine standard columns show.
+  assert.equal(reviewed.ownerEmail, 'fix-owner@example.com');
+  assert.equal(reviewed.ownerFullName, 'Fix Owner');
+  const queue = await (await call(base, 'GET', '/api/qa-records', shadow)).json();
+  assert.equal(queue.records.find((r) => r.id === openId).ownerEmail, 'fix-owner@example.com');
+  assert.equal(reviewed.closedByName, 'Fix Shadow');
+  assert.equal(reviewed.qaStatus, 'Passed');
+  assert.equal(reviewed.qaComment, 'Looks good');
 
   const admin = await loginAs(base, 'fix-admin@example.com');
   const month = currentBoliviaMonth();

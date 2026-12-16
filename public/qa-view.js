@@ -298,8 +298,8 @@
     return cell;
   }
 
-  // The nine cells of one record, in STANDARD_COLUMNS order. Reads
-  // ownerFullName, taskId, qaStatus, qaComment, closedByName, closedAt,
+  // The nine cells of one record, in STANDARD_COLUMNS order. "Name" shows
+  // the owner's email (R2). Reads ownerEmail, taskId, qaStatus, qaComment, closedByName, closedAt,
   // qaFixComment, createdAt and pageUrl.
   function standardCells(record) {
     const closed = hasValue(record.closedAt);
@@ -324,7 +324,7 @@
     link.append(pageLink(record.pageUrl));
 
     return [
-      textCell(record.ownerFullName),
+      textCell(record.ownerEmail),
       id,
       status,
       textCell(closed ? record.qaComment : null),

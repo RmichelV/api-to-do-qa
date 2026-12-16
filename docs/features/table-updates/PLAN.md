@@ -16,13 +16,13 @@ Rama: `feature/table-updates` (sale de `feature/qa-records`). Cada fase se prueb
 8. Date
 9. CMS Link (reemplaza a "Type")
 
-Las tablas suman al final la columna de botones (Open / Review), sin cambios. Donde un rol no tiene un dato, la celda muestra "—". No se cambia ninguna lógica ni permiso existente.
+Las tablas suman **al principio** la columna Action (Take / Continue / View), fija a la izquierda; no va en los CSV. Donde un rol no tiene un dato, la celda muestra "—". No se cambia ninguna lógica ni permiso existente.
 
 **R2. Mapeo de datos** (aprobado):
 
 | Columna | Dato |
 |---|---|
-| Name | Nombre del dueño del QA (owner) |
+| Name | **Correo** del dueño del QA (owner) |
 | ID / Task / Case Number | Task ID |
 | QA Status | Estado (Passed/Failed…), o "In progress" si está abierto |
 | QA Comment | Comentario del Shadow |
@@ -44,7 +44,7 @@ Las tablas suman al final la columna de botones (Open / Review), sin cambios. Do
 |---|---|---|
 | F1 | Servidor de QA Fix Comment: migración `008`, `PATCH /api/qa-records/:id/fix-comment`, campo `qaFixComment` en las respuestas | completada (commit de F1) |
 | F2 | My QA: tabla con las 9 columnas + editar QA Fix Comment en la vista del QA cerrado | completada (commit de F2) |
-| F3 | Shadow Queue e History: tablas con las 9 columnas (QA Fix Comment solo lectura) | pendiente |
+| F3 | Shadow Queue e History: tablas con las 9 columnas (QA Fix Comment solo lectura) | completada (commit de F3) |
 | F4 | Admin All QA con las 9 columnas + los dos CSV con el encabezado nuevo | pendiente |
 | F5 | Cierre: revisar este plan y la prueba manual completa | pendiente |
 
@@ -83,8 +83,14 @@ Las tablas suman al final la columna de botones (Open / Review), sin cambios. Do
 
 ### F3: Shadow
 
-- [ ] Queue con las 9 columnas.
-- [ ] History con las 9 columnas.
+**Archivos:** `public/shadow.html`, `public/shadow-queue.js`, `public/shadow-history.html`, `public/shadow-history.js`, `public/shadow-common.js`, `src/repositories/qaRecordRepository.js`, `src/services/qaRecordService.js`, `test/qaRecordsFixComment.test.js`.
+
+- [x] Queue con las 9 columnas + Action (Take / Continue). Son QA abiertos: las columnas de revisión muestran "—".
+- [x] History con las 9 columnas + Action (View). QA Fix Comment en solo lectura.
+- [x] `GET /api/qa-records/history` trae también el nombre de quien cerró (test RED → GREEN).
+- [x] Columna Action primera y fija a la izquierda (`.qa-cell-action`) en My QA, Queue e History. Es solo visual: Action no va en el CSV.
+- [x] Texto de ayuda de My QA actualizado: con el QA cerrado, el dueño solo puede escribir el QA Fix Comment.
+- [x] Verificado en el navegador (base de test).
 
 ### F4: Admin y CSV
 
@@ -98,6 +104,7 @@ Las tablas suman al final la columna de botones (Open / Review), sin cambios. Do
 
 ## Decisiones
 
+- **T4.** La columna se llama "Name" pero muestra el **correo** del dueño, en todas las tablas y en los CSV (corrección de la usuaria, 2026-12-16). "QA Completed by" sigue mostrando el nombre del Shadow.
 - **T1.** Un usuario que no es el dueño recibe 404 (no 403) al escribir un QA Fix Comment, igual que el resto de las rutas del dueño: así no se puede averiguar si un QA existe.
 - **T2.** "Una vez que" se leyó como "cuando": el QA Fix Comment se puede editar las veces que haga falta mientras el QA esté cerrado.
 - **T3.** `GET /api/qa-records/mine` ahora trae el QA Status y el QA Comment de los QA **cerrados** (antes nunca, regla de F3/D33), porque la tabla de My QA los muestra. Un QA abierto no trae esas claves: el borrador del Shadow sigue sin llegarle al dueño (D10). Se actualizó el test de `qaRecordsApi.test.js` que fijaba la regla vieja.

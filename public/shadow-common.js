@@ -113,16 +113,6 @@ function isPlainObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function fieldOrDash(value) {
-  return value === null || value === undefined || value === '' ? '—' : String(value);
-}
-
-function linkCell(pageUrl) {
-  const cell = document.createElement('td');
-  cell.append(QaView.pageLink(pageUrl));
-  return cell;
-}
-
 function actionButton(label, action, variant = 'ctrl-btn--link') {
   const button = document.createElement('button');
   button.type = 'button';

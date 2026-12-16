@@ -65,7 +65,7 @@
         <p class="auth-subtitle">
           Your saved QA tasks for the current month (cut in Bolivia time). After saving, the only
           thing you can change is the Task ID — the note and the summary are fixed, and once the QA
-          Shadow closes the QA nothing can be edited anymore.
+          Shadow closes the QA you can only write your QA Fix Comment.
         </p>
 
         <p id="mq-error" class="auth-error" role="alert" hidden></p>
@@ -77,11 +77,12 @@
             <button type="button" id="mq-refresh" class="ctrl-btn ctrl-btn--link">Refresh</button>
           </div>
           <div class="admin-table-wrap">
-            <!-- table-updates R1: the nine standard columns, same order in every
-                 QA table, plus the actions. -->
+            <!-- table-updates R1: the actions, then the nine standard columns,
+                 same order in every QA table. -->
             <table class="admin-table qa-std-table" id="mq-table">
               <colgroup>
-                <col class="qa-col-person" />
+                <col class="qa-col-action" />
+                <col class="qa-col-email" />
                 <col class="qa-col-id" />
                 <col class="qa-col-status" />
                 <col class="qa-col-text" />
@@ -90,10 +91,10 @@
                 <col class="qa-col-text" />
                 <col class="qa-col-date" />
                 <col class="qa-col-link" />
-                <col class="qa-col-action" />
               </colgroup>
               <thead>
                 <tr>
+                  <th scope="col" class="qa-cell-action">Action</th>
                   <th scope="col">Name</th>
                   <th scope="col">ID / Task / Case Number</th>
                   <th scope="col">QA Status</th>
@@ -103,7 +104,6 @@
                   <th scope="col">QA Fix Comment</th>
                   <th scope="col">Date</th>
                   <th scope="col">CMS Link</th>
-                  <th scope="col">Action</th>
                 </tr>
               </thead>
               <tbody id="mq-records"></tbody>

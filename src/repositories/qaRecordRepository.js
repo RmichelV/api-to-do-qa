@@ -188,8 +188,8 @@ export async function releaseShadowReviews(pool, reviewerId, now = new Date()) {
 // the month boundaries in Bolivia time (D13) are computed by the service.
 // `from` is inclusive and `to` exclusive ([from, to)), newest record first.
 // Bugs are not included: use findByTaskId for a single record's detail.
-// table-updates F2: each row also carries the owner's name and the name of
-// whoever closed it (owner_full_name / closed_by_name).
+// table-updates F2: each row also carries the owner's email and name and the
+// name of whoever closed it (owner_email / owner_full_name / closed_by_name).
 export async function list(pool, { ownerId, from, to } = {}) {
   const where = [];
   const params = [];
@@ -207,7 +207,7 @@ export async function list(pool, { ownerId, from, to } = {}) {
   }
   const columns = RECORD_COLUMNS.split(', ').map((column) => `r.${column}`).join(', ');
   const sql =
-    `SELECT ${columns}, owner.full_name AS owner_full_name, closer.full_name AS closed_by_name ` +
+    `SELECT ${columns}, owner.email AS owner_email, owner.full_name AS owner_full_name, closer.full_name AS closed_by_name ` +
     'FROM qa_records r ' +
     'INNER JOIN users owner ON owner.id = r.owner_id ' +
     'LEFT JOIN users closer ON closer.id = r.closed_by' +
@@ -242,7 +242,7 @@ export async function listPending(pool, { reviewerId, taskId } = {}) {
     params.push(taskId);
   }
   const [rows] = await pool.execute(
-    `SELECT ${RECORD_COLUMNS_PREFIXED}, u.full_name AS owner_full_name ` +
+    `SELECT ${RECORD_COLUMNS_PREFIXED}, u.email AS owner_email, u.full_name AS owner_full_name ` +
       'FROM qa_records r INNER JOIN users u ON u.id = r.owner_id ' +
       `WHERE ${where.join(' AND ')} ORDER BY r.created_at ASC, r.id ASC`,
     params
@@ -259,8 +259,9 @@ export async function listHistory(pool, { reviewerId, taskId } = {}) {
     params.push(taskId);
   }
   const [rows] = await pool.execute(
-    `SELECT ${RECORD_COLUMNS_PREFIXED}, u.full_name AS owner_full_name ` +
+    `SELECT ${RECORD_COLUMNS_PREFIXED}, u.email AS owner_email, u.full_name AS owner_full_name, closer.full_name AS closed_by_name ` +
       'FROM qa_records r INNER JOIN users u ON u.id = r.owner_id ' +
+      'LEFT JOIN users closer ON closer.id = r.closed_by ' +
       `WHERE ${where.join(' AND ')} ORDER BY r.closed_at DESC, r.id DESC`,
     params
   );

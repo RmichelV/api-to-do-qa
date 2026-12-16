@@ -100,14 +100,33 @@
             <a id="sh-csv-download" class="ctrl-btn ctrl-btn--pdf" href="/api/qa-records/history/export.csv">Download CSV</a>
           </div>
           <div class="admin-table-wrap">
-            <table class="admin-table">
+            <!-- table-updates R1: the actions, then the nine standard columns,
+                 same order in every QA table. -->
+            <table class="admin-table qa-std-table">
+              <colgroup>
+                <col class="qa-col-action" />
+                <col class="qa-col-email" />
+                <col class="qa-col-id" />
+                <col class="qa-col-status" />
+                <col class="qa-col-text" />
+                <col class="qa-col-person" />
+                <col class="qa-col-date" />
+                <col class="qa-col-text" />
+                <col class="qa-col-date" />
+                <col class="qa-col-link" />
+              </colgroup>
               <thead>
                 <tr>
-                  <th scope="col">Task ID</th>
-                  <th scope="col">Owner</th>
-                  <th scope="col">Closed</th>
+                  <th scope="col" class="qa-cell-action">Action</th>
+                  <th scope="col">Name</th>
+                  <th scope="col">ID / Task / Case Number</th>
                   <th scope="col">QA Status</th>
-                  <th scope="col">Action</th>
+                  <th scope="col">QA Comment</th>
+                  <th scope="col">QA Completed by</th>
+                  <th scope="col">Date QA Completed</th>
+                  <th scope="col">QA Fix Comment</th>
+                  <th scope="col">Date</th>
+                  <th scope="col">CMS Link</th>
                 </tr>
               </thead>
               <tbody id="sh-history-rows"></tbody>

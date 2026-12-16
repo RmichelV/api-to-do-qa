@@ -589,7 +589,19 @@ body.auth-body {
 /* table-updates R1: the nine standard columns of every QA table. Fixed
    columns, one line per cell, long text cut with an ellipsis (full text in
    the tooltip); a narrow screen scrolls sideways inside .admin-table-wrap. */
-.qa-std-table { table-layout: fixed; min-width: 110rem; }
+/* Separate borders: with collapsed ones a sticky cell loses its border and
+   its shadow, and the scrolled content shows through the edge. */
+.qa-std-table {
+  table-layout: fixed;
+  min-width: 116rem;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.qa-std-table th,
+.qa-std-table td { border-width: 0 1px 1px 0; }
+.qa-std-table thead th { border-top-width: 1px; }
+.qa-std-table th:first-child,
+.qa-std-table td:first-child { border-left-width: 1px; }
 .qa-std-table th,
 .qa-std-table td {
   white-space: nowrap;
@@ -599,6 +611,7 @@ body.auth-body {
   vertical-align: middle;
 }
 .qa-std-table .qa-col-id { width: 11rem; }
+.qa-std-table .qa-col-email { width: 15rem; }
 .qa-std-table .qa-col-person { width: 9.5rem; }
 .qa-std-table .qa-col-status { width: 10rem; }
 .qa-std-table .qa-col-text { width: 13rem; }
@@ -606,6 +619,18 @@ body.auth-body {
 .qa-std-table .qa-col-action { width: 7rem; }
 .qa-std-table .qa-col-link { width: 18rem; }
 .qa-std-table .qa-url { display: block; max-width: 100%; }
+/* The actions stay in view at the left while the other columns scroll
+   behind them, so the cell needs its own opaque background per row state. */
+.qa-std-table .qa-cell-action {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #fff;
+  box-shadow: 6px 0 8px -6px rgba(15, 23, 42, 0.25);
+}
+.qa-std-table thead .qa-cell-action { background: #f8f9fb; }
+.qa-std-table tbody tr:nth-child(even) .qa-cell-action { background: #fafafa; }
+.qa-std-table tbody tr:hover .qa-cell-action { background: #eff6ff; }
 /* The ID cell may hold the "Edit Task ID" button and its inline editor. */
 .qa-std-table td.qa-cell-id { white-space: normal; overflow: visible; }
 .qa-std-table td.qa-cell-id .myqa-task-id { vertical-align: middle; }

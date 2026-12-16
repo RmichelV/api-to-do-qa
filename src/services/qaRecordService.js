@@ -512,7 +512,11 @@ export function toQaRecordShape(record) {
 // a draft of a review in progress never reaches the owner: while the QA
 // is open those keys are not even present.
 export function toMineListShape(record) {
-  const base = { ...toQaRecordShape(record), ownerFullName: record.owner_full_name ?? null };
+  const base = {
+    ...toQaRecordShape(record),
+    ownerEmail: record.owner_email ?? null,
+    ownerFullName: record.owner_full_name ?? null,
+  };
   if (!record.closed_at) return base;
   return {
     ...base,
@@ -527,6 +531,7 @@ export function toMineListShape(record) {
 export function toShadowShape(record) {
   return {
     ...toQaRecordShape(record),
+    ownerEmail: record.owner_email ?? null,
     ownerFullName: record.owner_full_name ?? null,
     reviewerId: record.reviewer_id ?? null,
   };
@@ -860,7 +865,11 @@ export function createQaRecordService({ pool }) {
       }
       const filter = taskIdFilter(taskId);
       const records = await qaRecordRepository.listHistory(pool, { reviewerId, taskId: filter });
-      return records.map(toShadowReviewShape);
+      // table-updates F3: plus the closer's name, for the standard columns.
+      return records.map((record) => ({
+        ...toShadowReviewShape(record),
+        closedByName: record.closed_by_name ?? null,
+      }));
     },
 
     // F5 "Tomar" (D10): one guarded UPDATE decides the claim. Exactly one

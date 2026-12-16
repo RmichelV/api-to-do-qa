@@ -81,7 +81,7 @@ function actionButton(label, action, variant = 'ctrl-btn--link') {
 // D33: every row can open the read-only view of its saved QA.
 function actionCell() {
   const cell = document.createElement('td');
-  cell.className = 'qa-nowrap';
+  cell.className = 'qa-cell-action';
   const wrap = document.createElement('div');
   wrap.className = 'qa-actions';
   wrap.append(actionButton('View', 'ver'));
@@ -106,7 +106,7 @@ function buildRow(record) {
     edit.textContent = '✎ Edit';
     cells[1].append(edit);
   }
-  row.append(...cells, actionCell());
+  row.append(actionCell(), ...cells);
   return row;
 }
 
