@@ -40,15 +40,17 @@ const APP_ORIGIN = 'http://localhost:4000';
 const PASSWORD = 'csv test password 1';
 
 // D35, exactly and in this order.
+// table-updates R1/R4: the nine standard columns, exactly and in this order.
 const HEADER = [
-  'CMS Link',
-  'Filter Date',
-  'Date QA Completed',
-  'ID',
-  'Owner',
-  'QA Comment',
-  'QA Completed By',
+  'Name',
+  'ID / Task / Case Number',
   'QA Status',
+  'QA Comment',
+  'QA Completed by',
+  'Date QA Completed',
+  'QA Fix Comment',
+  'Date',
+  'CMS Link',
 ];
 
 async function clean(pool) {
@@ -219,9 +221,10 @@ test('admin CSV: 401 anonymous, 403 for qa_engineer and qa_shadow', { skip: skip
   }
 });
 
-test('admin CSV: the D35 columns, the QA of the Bolivia month, BOM and attachment', { skip: skipReason }, async (t) => {
+test('admin CSV: the standard columns, the QA of the Bolivia month, BOM and attachment', { skip: skipReason }, async (t) => {
   const { base, pool } = await startApp(t);
   await seedScenario(pool);
+  await pool.execute("UPDATE qa_records SET qa_fix_comment = 'Fixed the margins' WHERE task_id = 'D-180244'");
   const cookie = await loginAs(base, 'csv-admin@example.com');
 
   const response = await get(base, '/api/qa-records/admin/export.csv?month=2026-03', cookie);
@@ -233,9 +236,9 @@ test('admin CSV: the D35 columns, the QA of the Bolivia month, BOM and attachmen
   assert.equal(lines[0], HEADER.join(','));
   // Saved in March (Bolivia), oldest first; February's record stays out.
   assert.deepEqual(lines.slice(1), [
-    'https://example.com/landing/,03/01/26,03/03/26,D-180244,nicole@example.com,D/M / Styling / Opportunity / margins,Edmundo Morales,Opportunity',
-    'https://example.com/landing/,03/10/26,,D-180418,nicole@example.com,,,In progress',
-    'https://example.com/landing/,03/11/26,03/12/26,D-180733,nicole@example.com,,Other Shadow,Passed',
+    'nicole@example.com,D-180244,Opportunity,D/M / Styling / Opportunity / margins,Edmundo Morales,03/03/26,Fixed the margins,03/01/26,https://example.com/landing/',
+    'nicole@example.com,D-180418,In progress,,,,,03/10/26,https://example.com/landing/',
+    'nicole@example.com,D-180733,Passed,,Other Shadow,03/12/26,,03/11/26,https://example.com/landing/',
   ]);
 });
 
@@ -253,6 +256,9 @@ test('admin list: read-only JSON of the same month, 400 for a malformed month', 
   assert.equal(closed.ownerEmail, 'nicole@example.com');
   assert.equal(closed.closedByName, 'Edmundo Morales');
   assert.equal(closed.qaStatus, 'Opportunity');
+  // table-updates F4: the QA Comment column of All QA, closed QA only.
+  assert.equal(closed.qaComment, 'D/M / Styling / Opportunity / margins');
+  assert.equal(records[1].qaComment, null);
   assert.ok(closed.closedAt);
   assert.equal(records[1].closedAt, null);
 
@@ -279,11 +285,11 @@ test('shadow CSV: only the QA this Shadow closed in the range, never open or for
   assert.equal(lines[0], HEADER.join(','));
   // Closed by this Shadow in March (Bolivia), oldest closure first: the
   // February record closed on 03/02 counts, the open and foreign ones never.
-  assert.deepEqual(lines.slice(1).map((line) => line.split(',')[3]), ['D-179000', 'D-180244']);
+  assert.deepEqual(lines.slice(1).map((line) => line.split(',')[1]), ['D-179000', 'D-180244']);
 
   // A single day.
   const day = await get(base, '/api/qa-records/history/export.csv?from=2026-03-03&to=2026-03-03', shadow);
-  assert.deepEqual(csvLines(await readCsv(day)).slice(1).map((line) => line.split(',')[3]), ['D-180244']);
+  assert.deepEqual(csvLines(await readCsv(day)).slice(1).map((line) => line.split(',')[1]), ['D-180244']);
 
   for (const query of ['from=2026-03-05&to=2026-03-01', 'from=03-01-2026&to=2026-03-02', 'from=2026-02-30&to=2026-03-02']) {
     const invalid = await get(base, `/api/qa-records/history/export.csv?${query}`, shadow);

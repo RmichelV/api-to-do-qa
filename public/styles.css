@@ -566,26 +566,6 @@ body.auth-body {
 .qa-seg--device span { padding: 0.3rem 0.55rem; }
 .qa-device-hint { font-size: 0.75rem; color: #9ca3af; }
 
-/* All QA (Admin): fixed columns, one line per cell, long text cut with an
-   ellipsis (full text in the tooltip). On a narrow screen the table scrolls
-   sideways inside .admin-table-wrap instead of crushing its columns. */
-.qa-admin-table { table-layout: fixed; min-width: 62rem; }
-.qa-admin-table th,
-.qa-admin-table td {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  overflow-wrap: normal;
-  vertical-align: middle;
-}
-.qa-admin-table .qa-col-id { width: 7.5rem; }
-.qa-admin-table .qa-col-owner { width: 11rem; }
-.qa-admin-table .qa-col-date { width: 8.5rem; }
-.qa-admin-table .qa-col-person { width: 9.5rem; }
-.qa-admin-table .qa-col-status { width: 12rem; }
-.qa-admin-table .qa-url { display: block; max-width: 100%; }
-.qa-admin-table .qa-nowrap { width: auto; }
-
 /* table-updates R1: the nine standard columns of every QA table. Fixed
    columns, one line per cell, long text cut with an ellipsis (full text in
    the tooltip); a narrow screen scrolls sideways inside .admin-table-wrap. */
@@ -602,6 +582,8 @@ body.auth-body {
 .qa-std-table thead th { border-top-width: 1px; }
 .qa-std-table th:first-child,
 .qa-std-table td:first-child { border-left-width: 1px; }
+/* All QA has no Action column (read-only), so it is narrower. */
+.qa-std-table--plain { min-width: 109rem; }
 .qa-std-table th,
 .qa-std-table td {
   white-space: nowrap;

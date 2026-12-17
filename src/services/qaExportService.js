@@ -1,6 +1,6 @@
 // PLAN F7 — the Admin's read-only month list and CSV (D16, D17) and the
-// Shadow's CSV of the QA they closed. Both CSVs share the D35 columns
-// (D31). Months and days are cut in Bolivia time (D13: America/La_Paz,
+// Shadow's CSV of the QA they closed. Both CSVs share the nine standard
+// columns of every QA table (table-updates R1/R4, replacing D35). Months and days are cut in Bolivia time (D13: America/La_Paz,
 // UTC-4, no daylight saving). Services never read `req` (§4.5).
 import * as qaRecordRepository from '../repositories/qaRecordRepository.js';
 import { AppError } from '../utils/errors.js';
@@ -10,16 +10,19 @@ const BOLIVIA_OFFSET_MS = -4 * 60 * 60 * 1000;
 const MONTH_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/;
 const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-// D35, exactly and in this order.
+// table-updates R1/R4: the same nine columns, in the same order, as every
+// QA table of the tool. "Name" holds the owner's email (T4). The tables'
+// Action column is never exported.
 export const CSV_HEADER = Object.freeze([
-  'CMS Link',
-  'Filter Date',
-  'Date QA Completed',
-  'ID',
-  'Owner',
-  'QA Comment',
-  'QA Completed By',
+  'Name',
+  'ID / Task / Case Number',
   'QA Status',
+  'QA Comment',
+  'QA Completed by',
+  'Date QA Completed',
+  'QA Fix Comment',
+  'Date',
+  'CMS Link',
 ]);
 
 // An open QA has no status yet: the team's sheet shows it as "In progress".
@@ -72,14 +75,15 @@ function dayStart(value, field) {
 function csvRow(row) {
   const closed = Boolean(row.closed_at);
   return [
-    row.page_url,
-    sheetDate(row.created_at),
-    sheetDate(row.closed_at),
-    row.task_id,
     row.owner_email,
+    row.task_id,
+    closed ? row.qa_status ?? '' : OPEN_STATUS,
     closed ? row.qa_comment ?? '' : '',
     closed ? row.closed_by_name ?? '' : '',
-    closed ? row.qa_status ?? '' : OPEN_STATUS,
+    sheetDate(row.closed_at),
+    row.qa_fix_comment ?? '',
+    sheetDate(row.created_at),
+    row.page_url,
   ];
 }
 
@@ -94,6 +98,8 @@ function listShape(row) {
     closedAt: row.closed_at ?? null,
     closedByName: row.closed_by_name ?? null,
     qaStatus: row.closed_at ? row.qa_status ?? null : null,
+    // table-updates F4: the QA Comment column, closed QA only.
+    qaComment: row.closed_at ? row.qa_comment ?? null : null,
     // table-updates F1: the owner's fix comment, read-only here.
     qaFixComment: row.qa_fix_comment ?? null,
   };

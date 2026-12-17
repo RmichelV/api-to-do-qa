@@ -45,7 +45,7 @@ Las tablas suman **al principio** la columna Action (Take / Continue / View), fi
 | F1 | Servidor de QA Fix Comment: migración `008`, `PATCH /api/qa-records/:id/fix-comment`, campo `qaFixComment` en las respuestas | completada (commit de F1) |
 | F2 | My QA: tabla con las 9 columnas + editar QA Fix Comment en la vista del QA cerrado | completada (commit de F2) |
 | F3 | Shadow Queue e History: tablas con las 9 columnas (QA Fix Comment solo lectura) | completada (commit de F3) |
-| F4 | Admin All QA con las 9 columnas + los dos CSV con el encabezado nuevo | pendiente |
+| F4 | Admin All QA con las 9 columnas + los dos CSV con el encabezado nuevo | completada (commit de F4) |
 | F5 | Cierre: revisar este plan y la prueba manual completa | pendiente |
 
 ### F1: servidor de QA Fix Comment
@@ -94,8 +94,13 @@ Las tablas suman **al principio** la columna Action (Take / Continue / View), fi
 
 ### F4: Admin y CSV
 
-- [ ] All QA con las 9 columnas.
-- [ ] CSV del Admin y del Shadow con el encabezado de R1; actualizar `test/qaRecordsCsv.test.js`.
+**Archivos:** `public/admin-qa.html`, `public/admin-qa.js`, `public/styles.css`, `src/services/qaExportService.js`, `test/qaRecordsCsv.test.js`.
+
+- [x] All QA con las 9 columnas (solo lectura, sin Action). Se quitó el estilo viejo `.qa-admin-table`.
+- [x] `GET /api/qa-records/admin` trae también el QA Comment (solo QA cerrados).
+- [x] CSV del Admin y del Shadow con el encabezado de R1, en ese orden, "Name" con el correo (T4), QA Fix Comment incluido, sin Action. Reemplaza las columnas de D35.
+- [x] `test/qaRecordsCsv.test.js` actualizado al formato nuevo (RED → GREEN): encabezado, filas, QA Fix Comment y QA Comment en la lista.
+- [x] Verificado en el navegador (base de test): tabla y CSV descargado.
 
 ### F5: cierre
 
