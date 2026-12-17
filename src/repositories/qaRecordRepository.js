@@ -190,6 +190,10 @@ export async function releaseShadowReviews(pool, reviewerId, now = new Date()) {
 // Bugs are not included: use findByTaskId for a single record's detail.
 // table-updates F2: each row also carries the owner's email and name and the
 // name of whoever closed it (owner_email / owner_full_name / closed_by_name).
+// table-updates R5: how many errors a QA has, so a closed QA with errors and
+// no QA Fix Comment yet can show "Pending". `r` is always qa_records.
+const ISSUE_COUNT = '(SELECT COUNT(*) FROM qa_record_bugs b WHERE b.record_id = r.id) AS issue_count';
+
 export async function list(pool, { ownerId, from, to } = {}) {
   const where = [];
   const params = [];
@@ -207,7 +211,9 @@ export async function list(pool, { ownerId, from, to } = {}) {
   }
   const columns = RECORD_COLUMNS.split(', ').map((column) => `r.${column}`).join(', ');
   const sql =
-    `SELECT ${columns}, owner.email AS owner_email, owner.full_name AS owner_full_name, closer.full_name AS closed_by_name ` +
+    `SELECT ${columns}, owner.email AS owner_email, owner.full_name AS owner_full_name, closer.full_name AS closed_by_name, ` +
+    // table-updates R5: how many errors the QA Fix Comment is about.
+    `${ISSUE_COUNT} ` +
     'FROM qa_records r ' +
     'INNER JOIN users owner ON owner.id = r.owner_id ' +
     'LEFT JOIN users closer ON closer.id = r.closed_by' +
@@ -259,7 +265,8 @@ export async function listHistory(pool, { reviewerId, taskId } = {}) {
     params.push(taskId);
   }
   const [rows] = await pool.execute(
-    `SELECT ${RECORD_COLUMNS_PREFIXED}, u.email AS owner_email, u.full_name AS owner_full_name, closer.full_name AS closed_by_name ` +
+    `SELECT ${RECORD_COLUMNS_PREFIXED}, u.email AS owner_email, u.full_name AS owner_full_name, closer.full_name AS closed_by_name, ` +
+      `${ISSUE_COUNT} ` +
       'FROM qa_records r INNER JOIN users u ON u.id = r.owner_id ' +
       'LEFT JOIN users closer ON closer.id = r.closed_by ' +
       `WHERE ${where.join(' AND ')} ORDER BY r.closed_at DESC, r.id DESC`,
@@ -358,6 +365,16 @@ export async function closeRecord(
 // the tool's findings are written once, at closure. `pool` is a connection
 // when the caller opens a transaction — everything here only calls
 // .execute, so both work.
+// table-updates R5: the errors the QA Fix Comment is about, in the order
+// they were stored at closing (the same order as the QA Comment).
+export async function listBugsForFix(pool, recordId) {
+  const [rows] = await pool.execute(
+    'SELECT id, bug_id, device, description FROM qa_record_bugs WHERE record_id = ? ORDER BY id ASC',
+    [recordId]
+  );
+  return rows;
+}
+
 export async function replaceBugs(pool, recordId, source, bugs) {
   await pool.execute('DELETE FROM qa_record_bugs WHERE record_id = ? AND source = ?', [recordId, source]);
   await insertBugs(pool, recordId, bugs);
@@ -413,7 +430,7 @@ export async function listForExport(pool, { createdFrom, createdTo, closedBy, cl
   const order = closedBy !== undefined ? 'r.closed_at ASC, r.id ASC' : 'r.created_at ASC, r.id ASC';
   const [rows] = await pool.execute(
     'SELECT r.id, r.task_id, r.page_url, r.created_at, r.closed_at, r.qa_comment, r.qa_fix_comment, r.qa_status, ' +
-      'owner.email AS owner_email, owner.full_name AS owner_full_name, closer.full_name AS closed_by_name ' +
+      `owner.email AS owner_email, owner.full_name AS owner_full_name, closer.full_name AS closed_by_name, ${ISSUE_COUNT} ` +
       'FROM qa_records r ' +
       'INNER JOIN users owner ON owner.id = r.owner_id ' +
       'LEFT JOIN users closer ON closer.id = r.closed_by ' +

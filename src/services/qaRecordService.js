@@ -193,20 +193,81 @@ function assertQaStatus(value) {
 
 // table-updates F1: the owner's QA Fix Comment. A string (trimmed; empty
 // clears it) or null, bounded like the Shadow's comment.
-function assertQaFixComment(value) {
-  if (value === undefined) {
-    throw new AppError(400, 'validation_error', 'qaFixComment is required.');
+// table-updates R5: the QA Fix Comment is one mark per stored error of
+// the QA, FIXED (no comment) or N/A (with its reason). The server writes
+// the text from qa_record_bugs, one line per error in the stored order:
+//   "N/A - FAIL-01: reason"  /  "FIXED - CRIT-02"
+const FIX_STATUSES = Object.freeze({ fixed: 'FIXED', na: 'N/A' });
+const MAX_FIX_REASON_LENGTH = 500;
+
+// Shape only; whether the ids are this QA's errors is checked later,
+// once the record is known (so 404 and 409 win over a bad id).
+function assertFixItems(body) {
+  assertNoUnknownFields(body, ['items']);
+  const items = body?.items;
+  if (!Array.isArray(items)) {
+    throw new AppError(400, 'validation_error', 'items must be a list of { id, status, reason }.');
   }
-  if (value === null) return null;
-  if (typeof value !== 'string') {
-    throw new AppError(400, 'validation_error', 'qaFixComment must be a string.');
+  return items.map((item) => {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+      throw new AppError(400, 'validation_error', 'Each item must be an object.');
+    }
+    assertNoUnknownFields(item, ['id', 'status', 'reason']);
+    if (!Number.isSafeInteger(item.id) || item.id <= 0) {
+      throw new AppError(400, 'validation_error', 'Each item needs the id of an error of this QA.');
+    }
+    if (!Object.hasOwn(FIX_STATUSES, item.status)) {
+      throw new AppError(400, 'validation_error', 'status must be "fixed" or "na".');
+    }
+    if (item.status === 'fixed') {
+      if (item.reason !== undefined && item.reason !== null) {
+        throw new AppError(400, 'validation_error', 'A FIXED error has no comment.');
+      }
+      return { id: item.id, status: 'fixed', reason: null };
+    }
+    // One line per error: inner whitespace and line breaks collapse.
+    const reason = typeof item.reason === 'string' ? item.reason.replace(/\s+/g, ' ').trim() : '';
+    if (reason === '') {
+      throw new AppError(400, 'validation_error', 'An N/A error needs the reason why it does not apply.');
+    }
+    if (reason.length > MAX_FIX_REASON_LENGTH) {
+      throw new AppError(400, 'validation_error', `The N/A reason must be at most ${MAX_FIX_REASON_LENGTH} characters.`);
+    }
+    return { id: item.id, status: 'na', reason };
+  });
+}
+
+// Rule (1) of R5: every error of the QA marked exactly once, nothing else.
+function fixCommentText(bugs, items) {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  if (byId.size !== items.length || items.length !== bugs.length || bugs.some((bug) => !byId.has(Number(bug.id)))) {
+    throw new AppError(400, 'validation_error', 'Mark every error of this QA once, as FIXED or N/A.');
   }
-  const comment = value.trim();
-  if (comment === '') return null;
-  if (comment.length > MAX_QA_COMMENT_LENGTH) {
-    throw new AppError(400, 'validation_error', `qaFixComment must be at most ${MAX_QA_COMMENT_LENGTH} characters.`);
-  }
-  return comment;
+  return bugs
+    .map((bug) => {
+      const item = byId.get(Number(bug.id));
+      const line = `${FIX_STATUSES[item.status]} - ${bug.bug_id}`;
+      return item.status === 'na' ? `${line}: ${item.reason}` : line;
+    })
+    .join('\n');
+}
+
+// The errors with what the saved text already marks, so reopening shows
+// it. Line i belongs to error i; a line that does not match leaves it unmarked.
+function fixItemsFrom(bugs, text) {
+  const lines = typeof text === 'string' ? text.split('\n') : [];
+  return bugs.map((bug, index) => {
+    const line = lines[index] ?? '';
+    let status = null;
+    let reason = null;
+    if (line === `FIXED - ${bug.bug_id}`) {
+      status = 'fixed';
+    } else if (line.startsWith(`N/A - ${bug.bug_id}: `)) {
+      status = 'na';
+      reason = line.slice(`N/A - ${bug.bug_id}: `.length);
+    }
+    return { id: Number(bug.id), bugId: bug.bug_id, device: bug.device, description: bug.description, status, reason };
+  });
 }
 
 function assertQaComment(value) {
@@ -523,6 +584,8 @@ export function toMineListShape(record) {
     closedByName: record.closed_by_name ?? null,
     qaStatus: record.qa_status ?? null,
     qaComment: record.qa_comment ?? null,
+    // table-updates R5: errors to mark in the QA Fix Comment (0 = none).
+    issueCount: Number(record.issue_count ?? 0),
   };
 }
 
@@ -661,6 +724,14 @@ async function reviewRefusal(pool, id, reviewerId) {
 }
 
 export function createQaRecordService({ pool }) {
+  // The owner's detail of a closed QA also lists its errors to fix (R5).
+  async function withFixItems(record) {
+    const shape = toQaRecordDetailShape(record);
+    if (!record.closed_at) return shape;
+    const bugs = await qaRecordRepository.listBugsForFix(pool, record.id);
+    return { ...shape, fixItems: fixItemsFrom(bugs, record.qa_fix_comment) };
+  }
+
   return {
     // POST /api/qa-records. Returns the created record; 409 when the Task
     // ID is already taken, 400 when the payload does not match the shape.
@@ -730,7 +801,7 @@ export function createQaRecordService({ pool }) {
       if (!record || record.owner_id !== ownerId) {
         throw new AppError(404, 'not_found', 'QA record not found.');
       }
-      return toQaRecordDetailShape(record);
+      return withFixItems(record);
     },
 
     // PATCH /api/qa-records/:id (F3, spec step 4): only the Task ID can be
@@ -806,11 +877,10 @@ export function createQaRecordService({ pool }) {
     // edit it again while it stays closed. Not found and "not yours" answer
     // the same 404 (no existence leak); an open QA answers 409.
     async updateFixComment({ id, ownerId, body }) {
-      assertNoUnknownFields(body, ['qaFixComment']);
       if (!ownerId) {
         throw new AppError(401, 'unauthenticated', 'Sign in to edit a QA.');
       }
-      const qaFixComment = assertQaFixComment(body?.qaFixComment);
+      const items = assertFixItems(body);
 
       const record = await qaRecordRepository.findById(pool, id);
       if (!record || record.owner_id !== ownerId) {
@@ -824,9 +894,15 @@ export function createQaRecordService({ pool }) {
         );
       if (!record.closed_at) throw openError();
 
+      const bugs = await qaRecordRepository.listBugsForFix(pool, id);
+      if (bugs.length === 0) {
+        throw new AppError(409, 'no_issues', 'This QA has no errors to fix.');
+      }
+      const qaFixComment = fixCommentText(bugs, items);
+
       const updated = await qaRecordRepository.updateFixComment(pool, { id, ownerId, qaFixComment });
       if (!updated) throw openError();
-      return toQaRecordDetailShape(updated);
+      return { ...toQaRecordDetailShape(updated), fixItems: fixItemsFrom(bugs, updated.qa_fix_comment) };
     },
 
     // F5 pending queue (D14): other people's open QAs, optionally filtered
@@ -869,6 +945,7 @@ export function createQaRecordService({ pool }) {
       return records.map((record) => ({
         ...toShadowReviewShape(record),
         closedByName: record.closed_by_name ?? null,
+        issueCount: Number(record.issue_count ?? 0),
       }));
     },
 

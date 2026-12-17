@@ -153,17 +153,19 @@
         </section>
       </div>
 
-      <!-- table-updates R3: the owner writes what they fixed, only once the
-           QA Shadow closed the QA (hidden while it is open). Outside
-           #mq-view-body, so the editor never goes into the PDF. -->
+      <!-- table-updates R5: the owner marks each error of the closed QA as
+           FIXED or N/A (with the reason); the server writes the text.
+           Outside #mq-view-body, so the editor never goes into the PDF. -->
       <section class="myqa-view__block qa-fix-editor" id="mq-fix" hidden>
-        <label for="mq-fix-input" class="admin-subtitle">QA Fix Comment</label>
-        <p class="admin-note">Write what you fixed after the QA Shadow review. You can edit it later.</p>
-        <textarea id="mq-fix-input" rows="4" maxlength="4000"></textarea>
+        <h4 class="admin-subtitle">QA Fix Comment</h4>
+        <p id="mq-fix-help" class="admin-note">
+          Mark every error as FIXED, or N/A with the reason it does not apply. You can change it later.
+        </p>
+        <ul id="mq-fix-items" class="qa-fix-list"></ul>
         <p id="mq-fix-error" class="auth-error" role="alert" hidden></p>
         <p id="mq-fix-success" class="auth-success" role="status" hidden></p>
-        <div class="qa-actions">
-          <button type="button" id="mq-fix-save" class="ctrl-btn ctrl-btn--pdf">Save fix comment</button>
+        <div class="qa-actions" id="mq-fix-actions">
+          <button type="button" id="mq-fix-save" class="ctrl-btn ctrl-btn--pdf" disabled>Save fix comment</button>
         </div>
       </section>
 

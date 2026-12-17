@@ -1,6 +1,6 @@
-// table-updates F1 — QA Fix Comment. Only the owner of a QA writes it, only
-// after the QA Shadow closed the QA, and they may edit it again while it
-// stays closed. Shadow and Admin read it (read-only) in their lists.
+// table-updates F1/R5 — QA Fix Comment. Only the owner of a QA writes it,
+// only after the QA Shadow closed the QA, by marking each stored error FIXED
+// or N/A; they may edit it again while it stays closed. Shadow and Admin read it (read-only) in their lists.
 //
 // Real database and real HTTP server. Only TEST_DB_* — never DB_*; skips
 // without them.
@@ -107,7 +107,7 @@ function call(base, method, path, cookie, body, origin = APP_ORIGIN) {
   });
 }
 
-async function seedRecord(pool, { taskId, ownerId, closedBy = null }) {
+async function seedRecord(pool, { taskId, ownerId, closedBy = null, bugs = [] }) {
   const id = randomUUID();
   await qaRecordRepository.insert(pool, {
     id,
@@ -122,12 +122,13 @@ async function seedRecord(pool, { taskId, ownerId, closedBy = null }) {
       id,
       reviewerId: closedBy,
       checklist: {},
-      qaStatus: 'Passed',
+      qaStatus: bugs.length > 0 ? 'Critical (1), Failed (1)' : 'Passed',
       qaComment: 'Looks good',
       criticalCount: 0,
       failedCount: 0,
       opportunityCount: 0,
     });
+    if (bugs.length > 0) await qaRecordRepository.insertBugs(pool, id, bugs);
   }
   return id;
 }
@@ -137,99 +138,151 @@ async function storedFixComment(pool, id) {
   return row;
 }
 
+// The qa_record_bugs row ids of a record, in their stored order.
+async function bugRowIds(pool, recordId) {
+  const [rows] = await pool.execute('SELECT id FROM qa_record_bugs WHERE record_id = ? ORDER BY id', [recordId]);
+  return rows.map((row) => Number(row.id));
+}
+
+const CLOSED_BUGS = [
+  { bugId: 'FAIL-01', source: 'manual', device: 'D', type: 'Styling', severity: 'Failed', description: 'Cropped images' },
+  { bugId: 'CRIT-02', source: 'manual', device: 'M', type: 'Copy', severity: 'Critical', description: 'Wrong copy' },
+];
+
 async function seedScenario(pool) {
   const ownerId = await seedUser(pool, { email: 'fix-owner@example.com', fullName: 'Fix Owner', role: 'qa_engineer' });
   await seedUser(pool, { email: 'fix-other@example.com', fullName: 'Fix Other', role: 'qa_engineer' });
   const shadowId = await seedUser(pool, { email: 'fix-shadow@example.com', fullName: 'Fix Shadow', role: 'qa_shadow' });
   await seedUser(pool, { email: 'fix-admin@example.com', fullName: 'Fix Admin', role: 'admin' });
-  const closedId = await seedRecord(pool, { taskId: 'FIX-CLOSED', ownerId, closedBy: shadowId });
+  const closedId = await seedRecord(pool, { taskId: 'FIX-CLOSED', ownerId, closedBy: shadowId, bugs: CLOSED_BUGS });
+  const passedId = await seedRecord(pool, { taskId: 'FIX-PASSED', ownerId, closedBy: shadowId });
   const openId = await seedRecord(pool, { taskId: 'FIX-OPEN', ownerId });
-  return { ownerId, shadowId, closedId, openId };
+  const [fail01, crit02] = await bugRowIds(pool, closedId);
+  return { ownerId, shadowId, closedId, passedId, openId, fail01, crit02 };
 }
 
-test('the owner writes and edits the QA Fix Comment of a closed QA', { skip: skipReason }, async (t) => {
+function patchFix(base, id, cookie, body, origin) {
+  return call(base, 'PATCH', `/api/qa-records/${id}/fix-comment`, cookie, body, origin);
+}
+
+// table-updates R5: the errors come from the QA's stored bugs, one item per bug.
+test('a closed QA lists its errors to fix; an open one does not', { skip: skipReason }, async (t) => {
   const { base, pool } = await startApp(t);
-  const { closedId } = await seedScenario(pool);
+  const { closedId, openId, passedId, fail01, crit02 } = await seedScenario(pool);
   const owner = await loginAs(base, 'fix-owner@example.com');
 
-  const first = await call(base, 'PATCH', `/api/qa-records/${closedId}/fix-comment`, owner, {
-    qaFixComment: '  Fixed the H1 and the alt texts.  ',
-  });
-  assert.equal(first.status, 200);
-  const { record } = await first.json();
-  assert.equal(record.id, closedId);
-  assert.equal(record.qaFixComment, 'Fixed the H1 and the alt texts.');
-  assert.equal((await storedFixComment(pool, closedId)).qa_fix_comment, 'Fixed the H1 and the alt texts.');
-
-  // Editable again while the QA stays closed.
-  const second = await call(base, 'PATCH', `/api/qa-records/${closedId}/fix-comment`, owner, {
-    qaFixComment: 'Fixed everything.',
-  });
-  assert.equal(second.status, 200);
-  assert.equal((await second.json()).record.qaFixComment, 'Fixed everything.');
-
-  // The owner sees it in My QA and in the detail view.
-  const mine = await (await call(base, 'GET', '/api/qa-records/mine', owner)).json();
-  assert.equal(mine.records.find((r) => r.id === closedId).qaFixComment, 'Fixed everything.');
   const detail = await (await call(base, 'GET', `/api/qa-records/${closedId}`, owner)).json();
-  assert.equal(detail.record.qaFixComment, 'Fixed everything.');
+  assert.deepEqual(detail.record.fixItems, [
+    { id: fail01, bugId: 'FAIL-01', device: 'D', description: 'Cropped images', status: null, reason: null },
+    { id: crit02, bugId: 'CRIT-02', device: 'M', description: 'Wrong copy', status: null, reason: null },
+  ]);
 
-  // An empty text clears it.
-  const cleared = await call(base, 'PATCH', `/api/qa-records/${closedId}/fix-comment`, owner, { qaFixComment: '   ' });
-  assert.equal(cleared.status, 200);
-  assert.equal((await cleared.json()).record.qaFixComment, null);
-  assert.equal((await storedFixComment(pool, closedId)).qa_fix_comment, null);
+  const passed = await (await call(base, 'GET', `/api/qa-records/${passedId}`, owner)).json();
+  assert.deepEqual(passed.record.fixItems, []);
+
+  const open = await (await call(base, 'GET', `/api/qa-records/${openId}`, owner)).json();
+  assert.ok(!('fixItems' in open.record), 'no errors while the QA is open (D10)');
 });
 
-test('an open QA refuses the QA Fix Comment with 409 and stays unchanged', { skip: skipReason }, async (t) => {
+test('the owner marks every error FIXED or N/A and the server writes the text', { skip: skipReason }, async (t) => {
   const { base, pool } = await startApp(t);
-  const { openId } = await seedScenario(pool);
-  const before = await storedFixComment(pool, openId);
+  const { closedId, fail01, crit02 } = await seedScenario(pool);
   const owner = await loginAs(base, 'fix-owner@example.com');
 
-  const response = await call(base, 'PATCH', `/api/qa-records/${openId}/fix-comment`, owner, { qaFixComment: 'Too early' });
-  assert.equal(response.status, 409);
-  assert.equal((await response.json()).error, 'record_open');
-  assert.deepEqual(await storedFixComment(pool, openId), before);
+  const first = await patchFix(base, closedId, owner, {
+    items: [
+      { id: fail01, status: 'na', reason: '  Link   retired by the dealer  ' },
+      { id: crit02, status: 'fixed' },
+    ],
+  });
+  assert.equal(first.status, 200, await first.clone().text());
+  const expected = 'N/A - FAIL-01: Link retired by the dealer\nFIXED - CRIT-02';
+  assert.equal((await first.json()).record.qaFixComment, expected);
+  assert.equal((await storedFixComment(pool, closedId)).qa_fix_comment, expected);
+
+  // Reopening shows what was marked.
+  const detail = await (await call(base, 'GET', `/api/qa-records/${closedId}`, owner)).json();
+  assert.deepEqual(
+    detail.record.fixItems.map(({ status, reason }) => ({ status, reason })),
+    [{ status: 'na', reason: 'Link retired by the dealer' }, { status: 'fixed', reason: null }]
+  );
+  const mine = await (await call(base, 'GET', '/api/qa-records/mine', owner)).json();
+  assert.equal(mine.records.find((r) => r.id === closedId).qaFixComment, expected);
+
+  // Editable again while the QA stays closed.
+  const second = await patchFix(base, closedId, owner, {
+    items: [{ id: fail01, status: 'fixed' }, { id: crit02, status: 'fixed' }],
+  });
+  assert.equal(second.status, 200);
+  assert.equal((await second.json()).record.qaFixComment, 'FIXED - FAIL-01\nFIXED - CRIT-02');
+});
+
+test('an open QA or a QA without errors refuses the QA Fix Comment with 409', { skip: skipReason }, async (t) => {
+  const { base, pool } = await startApp(t);
+  const { openId, passedId } = await seedScenario(pool);
+  const owner = await loginAs(base, 'fix-owner@example.com');
+
+  const open = await patchFix(base, openId, owner, { items: [] });
+  assert.equal(open.status, 409);
+  assert.equal((await open.json()).error, 'record_open');
+
+  const passed = await patchFix(base, passedId, owner, { items: [] });
+  assert.equal(passed.status, 409);
+  assert.equal((await passed.json()).error, 'no_issues');
+
+  assert.equal((await storedFixComment(pool, openId)).qa_fix_comment, null);
+  assert.equal((await storedFixComment(pool, passedId)).qa_fix_comment, null);
 });
 
 test('nobody but the owner can write the QA Fix Comment', { skip: skipReason }, async (t) => {
   const { base, pool } = await startApp(t);
-  const { closedId } = await seedScenario(pool);
+  const { closedId, fail01, crit02 } = await seedScenario(pool);
   const before = await storedFixComment(pool, closedId);
+  const body = { items: [{ id: fail01, status: 'fixed' }, { id: crit02, status: 'fixed' }] };
 
   for (const email of ['fix-other@example.com', 'fix-shadow@example.com', 'fix-admin@example.com']) {
     const cookie = await loginAs(base, email);
-    const response = await call(base, 'PATCH', `/api/qa-records/${closedId}/fix-comment`, cookie, { qaFixComment: 'Not mine' });
+    const response = await patchFix(base, closedId, cookie, body);
     assert.equal(response.status, 404, email);
     assert.equal((await response.json()).error, 'not_found', email);
   }
 
-  const anonymous = await call(base, 'PATCH', `/api/qa-records/${closedId}/fix-comment`, null, { qaFixComment: 'Anonymous' });
+  const anonymous = await patchFix(base, closedId, null, body);
   assert.equal(anonymous.status, 401);
 
   const owner = await loginAs(base, 'fix-owner@example.com');
-  const foreign = await call(base, 'PATCH', `/api/qa-records/${closedId}/fix-comment`, owner, { qaFixComment: 'Foreign' }, 'https://evil.example');
+  const foreign = await patchFix(base, closedId, owner, body, 'https://evil.example');
   assert.equal(foreign.status, 403);
 
   assert.deepEqual(await storedFixComment(pool, closedId), before);
 });
 
-test('the QA Fix Comment body is validated', { skip: skipReason }, async (t) => {
+test('the QA Fix Comment items are validated', { skip: skipReason }, async (t) => {
   const { base, pool } = await startApp(t);
-  const { closedId } = await seedScenario(pool);
+  const { ownerId, shadowId, closedId, fail01, crit02 } = await seedScenario(pool);
+  const otherId = await seedRecord(pool, { taskId: 'FIX-OTHER', ownerId, closedBy: shadowId, bugs: CLOSED_BUGS });
+  const [foreignBug] = await bugRowIds(pool, otherId);
   const before = await storedFixComment(pool, closedId);
   const owner = await loginAs(base, 'fix-owner@example.com');
+  const fixed = (id) => ({ id, status: 'fixed' });
 
   const cases = [
-    { qaFixComment: 42 },
-    { qaFixComment: 'x'.repeat(4001) },
-    { qaFixComment: 'ok', qaComment: 'not allowed' },
+    { qaFixComment: 'free text is not accepted anymore' },
     {},
+    { items: 'all fixed' },
+    { items: [fixed(fail01)] }, // one error left unmarked
+    { items: [fixed(fail01), fixed(fail01)] }, // the same error twice
+    { items: [fixed(fail01), fixed(foreignBug)] }, // an error of another QA
+    { items: [fixed(fail01), { id: crit02, status: 'done' }] },
+    { items: [fixed(fail01), { id: crit02, status: 'na' }] }, // N/A needs a reason
+    { items: [fixed(fail01), { id: crit02, status: 'na', reason: '   ' }] },
+    { items: [fixed(fail01), { id: crit02, status: 'na', reason: 'x'.repeat(501) }] },
+    { items: [fixed(fail01), { id: crit02, status: 'fixed', reason: 'FIXED has no comment' }] },
+    { items: [fixed(fail01), { id: crit02, status: 'fixed', extra: true }] },
   ];
   for (const body of cases) {
-    const response = await call(base, 'PATCH', `/api/qa-records/${closedId}/fix-comment`, owner, body);
-    assert.equal(response.status, 400, JSON.stringify(body).slice(0, 60));
+    const response = await patchFix(base, closedId, owner, body);
+    assert.equal(response.status, 400, JSON.stringify(body).slice(0, 80));
     assert.equal((await response.json()).error, 'validation_error');
   }
   assert.deepEqual(await storedFixComment(pool, closedId), before);
@@ -240,7 +293,7 @@ test('the QA Fix Comment body is validated', { skip: skipReason }, async (t) => 
 // status and comment. An open QA under review never leaks the draft.
 test('My QA lists the names and the review of closed QA only', { skip: skipReason }, async (t) => {
   const { base, pool } = await startApp(t);
-  const { shadowId, closedId, openId } = await seedScenario(pool);
+  const { shadowId, closedId, passedId, openId } = await seedScenario(pool);
   // A Shadow is writing a draft on the open QA.
   await qaRecordRepository.takeRecord(pool, { id: openId, reviewerId: shadowId });
   await qaRecordRepository.updateReview(pool, { id: openId, reviewerId: shadowId, qaStatus: 'Failed draft', qaComment: 'Draft' });
@@ -253,38 +306,58 @@ test('My QA lists the names and the review of closed QA only', { skip: skipReaso
   assert.equal(closed.ownerEmail, 'fix-owner@example.com');
   assert.equal(closed.ownerFullName, 'Fix Owner');
   assert.equal(closed.closedByName, 'Fix Shadow');
-  assert.equal(closed.qaStatus, 'Passed');
+  assert.equal(closed.qaStatus, 'Critical (1), Failed (1)');
   assert.equal(closed.qaComment, 'Looks good');
+  // table-updates R5: how many errors the closed QA has, for the pencil.
+  assert.equal(closed.issueCount, 2);
+  assert.equal(records.find((r) => r.id === passedId).issueCount, 0);
 
   const open = records.find((r) => r.id === openId);
   assert.equal(open.ownerFullName, 'Fix Owner');
   assert.ok(!('closedByName' in open));
   assert.ok(!('qaStatus' in open));
   assert.ok(!('qaComment' in open));
+  assert.ok(!('issueCount' in open));
   assert.ok(!('checklist' in open));
+});
+
+// table-updates R5/F8: "Pending" needs to know whether a closed QA has errors.
+test('History and All QA say how many errors each closed QA has', { skip: skipReason }, async (t) => {
+  const { base, pool } = await startApp(t);
+  const { closedId, passedId } = await seedScenario(pool);
+
+  const shadow = await loginAs(base, 'fix-shadow@example.com');
+  const history = await (await call(base, 'GET', '/api/qa-records/history', shadow)).json();
+  assert.equal(history.records.find((r) => r.id === closedId).issueCount, 2);
+  assert.equal(history.records.find((r) => r.id === passedId).issueCount, 0);
+
+  const admin = await loginAs(base, 'fix-admin@example.com');
+  const all = await (await call(base, 'GET', `/api/qa-records/admin?month=${currentBoliviaMonth()}`, admin)).json();
+  assert.equal(all.records.find((r) => r.id === closedId).issueCount, 2);
+  assert.equal(all.records.find((r) => r.id === passedId).issueCount, 0);
 });
 
 test('Shadow and Admin read the QA Fix Comment in their lists',{ skip: skipReason }, async (t) => {
   const { base, pool } = await startApp(t);
-  const { closedId, openId } = await seedScenario(pool);
+  const { closedId, openId, fail01, crit02 } = await seedScenario(pool);
   const owner = await loginAs(base, 'fix-owner@example.com');
-  await call(base, 'PATCH', `/api/qa-records/${closedId}/fix-comment`, owner, { qaFixComment: 'Fixed it' });
+  await patchFix(base, closedId, owner, { items: [{ id: fail01, status: 'fixed' }, { id: crit02, status: 'fixed' }] });
 
   const shadow = await loginAs(base, 'fix-shadow@example.com');
   const history = await (await call(base, 'GET', '/api/qa-records/history', shadow)).json();
   const reviewed = history.records.find((r) => r.id === closedId);
-  assert.equal(reviewed.qaFixComment, 'Fixed it');
+  assert.equal(reviewed.qaFixComment, 'FIXED - FAIL-01\nFIXED - CRIT-02');
   // table-updates F3: the rest of what the nine standard columns show.
   assert.equal(reviewed.ownerEmail, 'fix-owner@example.com');
   assert.equal(reviewed.ownerFullName, 'Fix Owner');
   const queue = await (await call(base, 'GET', '/api/qa-records', shadow)).json();
   assert.equal(queue.records.find((r) => r.id === openId).ownerEmail, 'fix-owner@example.com');
   assert.equal(reviewed.closedByName, 'Fix Shadow');
-  assert.equal(reviewed.qaStatus, 'Passed');
+  assert.equal(reviewed.qaStatus, 'Critical (1), Failed (1)');
   assert.equal(reviewed.qaComment, 'Looks good');
 
   const admin = await loginAs(base, 'fix-admin@example.com');
   const month = currentBoliviaMonth();
   const all = await (await call(base, 'GET', `/api/qa-records/admin?month=${month}`, admin)).json();
-  assert.equal(all.records.find((r) => r.id === closedId).qaFixComment, 'Fixed it');
+  assert.equal(all.records.find((r) => r.id === closedId).qaFixComment, 'FIXED - FAIL-01\nFIXED - CRIT-02');
 });

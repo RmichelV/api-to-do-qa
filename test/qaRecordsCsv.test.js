@@ -225,6 +225,11 @@ test('admin CSV: the standard columns, the QA of the Bolivia month, BOM and atta
   const { base, pool } = await startApp(t);
   await seedScenario(pool);
   await pool.execute("UPDATE qa_records SET qa_fix_comment = 'Fixed the margins' WHERE task_id = 'D-180244'");
+  // table-updates R5: a closed QA with errors the owner has not marked yet.
+  const [[pending]] = await pool.execute("SELECT id FROM qa_records WHERE task_id = 'D-180733'");
+  await qaRecordRepository.insertBugs(pool, pending.id, [
+    { bugId: 'FAIL-01', source: 'manual', device: 'D', type: 'Styling', severity: 'Failed', description: 'Cropped images' },
+  ]);
   const cookie = await loginAs(base, 'csv-admin@example.com');
 
   const response = await get(base, '/api/qa-records/admin/export.csv?month=2026-03', cookie);
@@ -238,7 +243,7 @@ test('admin CSV: the standard columns, the QA of the Bolivia month, BOM and atta
   assert.deepEqual(lines.slice(1), [
     'nicole@example.com,D-180244,Opportunity,D/M / Styling / Opportunity / margins,Edmundo Morales,03/03/26,Fixed the margins,03/01/26,https://example.com/landing/',
     'nicole@example.com,D-180418,In progress,,,,,03/10/26,https://example.com/landing/',
-    'nicole@example.com,D-180733,Passed,,Other Shadow,03/12/26,,03/11/26,https://example.com/landing/',
+    'nicole@example.com,D-180733,Passed,,Other Shadow,03/12/26,Pending,03/11/26,https://example.com/landing/',
   ]);
 });
 

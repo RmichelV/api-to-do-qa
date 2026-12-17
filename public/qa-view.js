@@ -301,6 +301,21 @@
   // The nine cells of one record, in STANDARD_COLUMNS order. "Name" shows
   // the owner's email (R2). Reads ownerEmail, taskId, qaStatus, qaComment, closedByName, closedAt,
   // qaFixComment, createdAt and pageUrl.
+  // table-updates R5: the saved lines (one per error) on one line joined by
+  // ", "; "Pending" while a closed QA with errors waits for its owner.
+  function fixCommentCell(record, closed) {
+    if (hasValue(record.qaFixComment)) {
+      return textCell(String(record.qaFixComment).split('\n').join(', '));
+    }
+    const cell = textCell(null);
+    if (closed && Number(record.issueCount) > 0) {
+      cell.textContent = 'Pending';
+      cell.title = 'The owner has not marked the errors as FIXED or N/A yet.';
+      cell.classList.add('qa-fix-pending');
+    }
+    return cell;
+  }
+
   function standardCells(record) {
     const closed = hasValue(record.closedAt);
 
@@ -330,7 +345,7 @@
       textCell(closed ? record.qaComment : null),
       textCell(closed ? record.closedByName : null),
       textCell(closed ? formatDate(record.closedAt) : null),
-      textCell(record.qaFixComment),
+      fixCommentCell(record, closed),
       textCell(formatDate(record.createdAt)),
       link,
     ];

@@ -38,6 +38,14 @@ Las tablas suman **al principio** la columna Action (Take / Continue / View), fi
 
 **R4. CSV**: "el de descarga del csv tiene que tener las mismas columnas que ya pactamos" (las 9 de R1, en ese orden). Reemplaza el formato de D35 de qa-records.
 
+**R5. QA Fix Comment por errores** (2026-12-17, reemplaza el texto libre de R3/F2). Pedido: "cuando el qa este cerrado quiero que me salga un lapizcito asi como el de edit al id pero en fix comment [...] que abrira lo mismo que abre view pero con un anchor que te mande al final [...] ahi en fix tendran que jalarse los errores que le levantaron en el QA 1 por fila y con la opcion a un lado de poner NA UN ESPACIO PARA POR QUE ES NA Y UN BOTON PARA FIXED SIN COMMENTARIO"; "AL MOMENTO DE GUARDAR MOSTRAR NA - FAIL - 1 , FIXED - CRITIAL - 02"; "ya cuando guarda muestra lo que guardo no pending"; "es mejor sacar los errores de los bugs y no del qa comment [...] sin crear tablas".
+- Los errores salen de `qa_record_bugs` (guardados al cerrar, con su código), no del QA Comment. Sin tablas ni migraciones nuevas: el resultado se guarda como texto en `qa_fix_comment`.
+- Lápiz ✎ en la columna QA Fix Comment de My QA, solo QA cerrados con errores y solo el dueño: abre View y baja a la sección.
+- Una fila por error (`FAIL-01 · D · Cropped images`) con **FIXED** (sin comentario) o **N/A** (con motivo).
+- Texto guardado: una línea por error, en el orden de los bugs: `FIXED - CRIT-02` / `N/A - FAIL-01: motivo`. En las tablas se muestra separado por ", ".
+- Columna en tablas y CSV: QA abierto → "—"; cerrado con errores y sin completar → "Pending"; cerrado sin errores → "—"; guardado → el texto.
+- Reglas aprobadas: (1) solo se guarda con **todos** los errores marcados y N/A exige motivo; (2) sin errores no hay lápiz; (3) un código repetido es una fila por bug; (4) se puede volver a editar mientras el QA siga cerrado.
+
 ## Fases
 
 | Fase | Contenido | Estado |
@@ -46,7 +54,10 @@ Las tablas suman **al principio** la columna Action (Take / Continue / View), fi
 | F2 | My QA: tabla con las 9 columnas + editar QA Fix Comment en la vista del QA cerrado | completada (commit de F2) |
 | F3 | Shadow Queue e History: tablas con las 9 columnas (QA Fix Comment solo lectura) | completada (commit de F3) |
 | F4 | Admin All QA con las 9 columnas + los dos CSV con el encabezado nuevo | completada (commit de F4) |
-| F5 | Cierre: revisar este plan y la prueba manual completa | pendiente |
+| F6 | R5 servidor: errores del QA en el detalle, guardado FIXED / N/A que arma el texto | completada (commit de F6–F8) |
+| F7 | R5 My QA: lápiz, sección con una fila por error, guardar y reabrir con lo marcado | completada (commit de F6–F8) |
+| F8 | R5 "Pending" en las 4 tablas y los 2 CSV | completada (commit de F6–F8) |
+| F5 | Cierre: revisar este plan y la prueba manual completa | completada (commit de F6–F8) |
 
 ### F1: servidor de QA Fix Comment
 
@@ -102,10 +113,40 @@ Las tablas suman **al principio** la columna Action (Take / Continue / View), fi
 - [x] `test/qaRecordsCsv.test.js` actualizado al formato nuevo (RED → GREEN): encabezado, filas, QA Fix Comment y QA Comment en la lista.
 - [x] Verificado en el navegador (base de test): tabla y CSV descargado.
 
+### F6: R5 servidor
+
+**Archivos:** `src/repositories/qaRecordRepository.js` (`listBugsForFix`), `src/services/qaRecordService.js`, `test/qaRecordsFixComment.test.js`.
+
+- [x] `GET /api/qa-records/:id` de un QA cerrado trae `fixItems`: un elemento por bug (id, código, dispositivo, descripción) con lo ya marcado (`fixed` / `na` + motivo) leído del texto guardado.
+- [x] `PATCH /api/qa-records/:id/fix-comment` recibe `{ items: [{ id, status: "fixed" | "na", reason }] }`: todos los bugs del QA, sin repetir, N/A con motivo. El servidor arma el texto con los códigos de `qa_record_bugs`. Ya no acepta texto libre.
+- [x] Mismos permisos: solo el dueño (otros → 404), solo cerrado (abierto → 409 `record_open`), QA sin errores → 409 `no_issues`. N/A: motivo de hasta 500 caracteres, espacios y saltos de línea se colapsan (una línea por error).
+- [x] Tests RED → GREEN (7 en `qaRecordsFixComment.test.js`); 78/78 de QA y rutas.
+
+### F7: R5 My QA
+
+**Archivos:** `public/my-qa.html`, `public/my-qa.js`, `public/qa-view.js`, `public/styles.css`, `src/repositories/qaRecordRepository.js` (`issue_count` en `list`), `src/services/qaRecordService.js`, `test/qaRecordsFixComment.test.js`.
+
+- [x] `GET /api/qa-records/mine` trae `issueCount` de cada QA cerrado (test RED → GREEN).
+- [x] Lápiz "✎ Edit" en la columna QA Fix Comment, solo QA cerrado con errores; abre View y baja a la sección (al final del diálogo).
+- [x] Una fila por error (`FAIL-04 · D · Missing alt text`) con FIXED / N/A; N/A muestra el campo del motivo; volver a tocar la opción marcada la desmarca. Guardar habilitado solo con todo marcado; reabre con lo guardado. QA cerrado sin errores: "No issues to fix".
+- [x] Se quitó el cuadro de texto libre de F2.
+- [x] Con texto largo, el texto se corta con "…" (completo al pasar el mouse) y el lápiz queda siempre visible (corrección del 2026-12-17).
+- [x] Todas las tablas muestran las líneas guardadas en una sola línea separadas por ", " (el CSV guarda una línea por error dentro de la celda).
+- [x] Verificado en el navegador (base de test).
+
+### F8: R5 "Pending"
+
+**Archivos:** `src/repositories/qaRecordRepository.js` (`ISSUE_COUNT` en `list`, `listHistory`, `listForExport`), `src/services/qaRecordService.js`, `src/services/qaExportService.js`, `public/qa-view.js`, `public/styles.css`, `test/qaRecordsFixComment.test.js`, `test/qaRecordsCsv.test.js`.
+
+- [x] History y All QA traen `issueCount` (test RED → GREEN).
+- [x] "Pending" (en naranja) en My QA, History y All QA para un QA cerrado con errores sin QA Fix Comment; en Queue siempre "—" (son QA abiertos).
+- [x] Los 2 CSV escriben "Pending" en ese caso (test RED → GREEN).
+- [x] 79/79 de QA y rutas; verificado en el navegador (base de test) en las 4 vistas y el CSV.
+
 ### F5: cierre
 
-- [ ] Prueba manual completa con los tres roles.
-- [ ] Actualizar este plan.
+- [x] Prueba manual completa con los tres roles (hecha por la usuaria el 2026-12-17).
+- [x] Plan actualizado.
 
 ## Decisiones
 

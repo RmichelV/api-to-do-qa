@@ -27,6 +27,8 @@ export const CSV_HEADER = Object.freeze([
 
 // An open QA has no status yet: the team's sheet shows it as "In progress".
 const OPEN_STATUS = 'In progress';
+// table-updates R5: a closed QA with errors whose owner has not marked them.
+const PENDING_FIX = 'Pending';
 
 function toBolivia(value) {
   return new Date(new Date(value).getTime() + BOLIVIA_OFFSET_MS);
@@ -81,7 +83,7 @@ function csvRow(row) {
     closed ? row.qa_comment ?? '' : '',
     closed ? row.closed_by_name ?? '' : '',
     sheetDate(row.closed_at),
-    row.qa_fix_comment ?? '',
+    row.qa_fix_comment ?? (closed && Number(row.issue_count) > 0 ? PENDING_FIX : ''),
     sheetDate(row.created_at),
     row.page_url,
   ];
@@ -102,6 +104,7 @@ function listShape(row) {
     qaComment: row.closed_at ? row.qa_comment ?? null : null,
     // table-updates F1: the owner's fix comment, read-only here.
     qaFixComment: row.qa_fix_comment ?? null,
+    issueCount: Number(row.issue_count ?? 0),
   };
 }
 
