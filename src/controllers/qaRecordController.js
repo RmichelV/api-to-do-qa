@@ -41,6 +41,12 @@ export function createQaRecordController({ service }) {
       res.json({ record });
     },
 
+    // Admin only (the route guards the role): correct a closed QA's status.
+    async adminPatchStatus(req, res) {
+      const record = await service.adminUpdateStatus({ id: req.params.id, body: req.body });
+      res.json({ record });
+    },
+
     // table-updates F1: the owner's QA Fix Comment on a closed QA.
     async patchFixComment(req, res) {
       const record = await service.updateFixComment({

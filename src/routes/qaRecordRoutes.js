@@ -38,6 +38,8 @@ export default function qaRecordRoutes({ pool }) {
   router.get('/admin/export.csv', adminOnly, (req, res, next) => exports.adminCsv(req, res).catch(next));
   // F8 / D40: the Admin deletes a finished month by hand (logged).
   router.delete('/admin', adminOnly, (req, res, next) => exports.purgeMonth(req, res).catch(next));
+  // The Admin corrects the QA Status of a closed QA.
+  router.patch('/admin/:id/status', adminOnly, (req, res, next) => controller.adminPatchStatus(req, res).catch(next));
   router.get('/history/export.csv', shadowOnly, (req, res, next) => exports.shadowCsv(req, res).catch(next));
 
   // F5 (D14): the review queue and its Task ID search.

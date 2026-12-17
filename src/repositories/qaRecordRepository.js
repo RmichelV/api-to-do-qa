@@ -365,6 +365,17 @@ export async function closeRecord(
 // the tool's findings are written once, at closure. `pool` is a connection
 // when the caller opens a transaction — everything here only calls
 // .execute, so both work.
+// Admin correction of the QA Status of a CLOSED QA. Returns the record, or
+// null when the id is unknown or the QA is open (the service tells which).
+export async function updateStatusByAdmin(pool, { id, qaStatus, now = new Date() }) {
+  const [result] = await pool.execute(
+    'UPDATE qa_records SET qa_status = ?, updated_at = ? WHERE id = ? AND closed_at IS NOT NULL',
+    [qaStatus, now, id]
+  );
+  if (result.affectedRows === 0) return null;
+  return findById(pool, id);
+}
+
 // table-updates R5: the errors the QA Fix Comment is about, in the order
 // they were stored at closing (the same order as the QA Comment).
 export async function listBugsForFix(pool, recordId) {
@@ -404,9 +415,14 @@ export async function listDraftBugDevices(pool, reviewerId) {
 // them in Bolivia time (D13).
 //  - createdFrom/createdTo: the Admin's month, by save date, oldest first;
 //  - closedBy + closedFrom/closedTo: the Shadow's closed QA, by close date.
-export async function listForExport(pool, { createdFrom, createdTo, closedBy, closedFrom, closedTo } = {}) {
+export async function listForExport(pool, { createdFrom, createdTo, closedBy, closedFrom, closedTo, taskId } = {}) {
   const where = [];
   const params = [];
+  // Admin All QA search: an exact Task ID (the service uppercases it).
+  if (taskId !== undefined) {
+    where.push('r.task_id = ?');
+    params.push(taskId);
+  }
   if (createdFrom !== undefined) {
     where.push('r.created_at >= ?');
     params.push(createdFrom);

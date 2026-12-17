@@ -583,7 +583,12 @@ body.auth-body {
 .qa-std-table th:first-child,
 .qa-std-table td:first-child { border-left-width: 1px; }
 /* All QA has no Action column (read-only), so it is narrower. */
-.qa-std-table--plain { min-width: 109rem; }
+.qa-std-table--plain { min-width: 112rem; }
+/* All QA: room for the status badge plus the Admin's ✎ Edit. */
+.qa-std-table--plain .qa-col-status { width: 13rem; }
+/* While the Admin edits a QA Status: room for the field, Save and Cancel. */
+.qa-std-table--plain.qa-std-table--editing-status { min-width: 123rem; }
+.qa-std-table--plain.qa-std-table--editing-status .qa-col-status { width: 24rem; }
 .qa-std-table th,
 .qa-std-table td {
   white-space: nowrap;
@@ -670,6 +675,18 @@ body.auth-body {
 .qa-fix-toggle--fixed[aria-pressed="true"] { background: #dcfce7; border-color: #22c55e; color: #166534; }
 .qa-fix-toggle--na[aria-pressed="true"] { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
 .qa-fix-toggle:focus-visible { outline: 2px solid #6366f1; outline-offset: 1px; }
+/* All QA: the Admin's inline QA Status correction. */
+.qa-status-editor { display: flex; align-items: center; gap: 0.35rem; }
+.qa-status-input {
+  min-width: 10rem;
+  flex: 1 1 auto;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.8rem;
+}
+.qa-status-editor .ctrl-btn { flex: none; padding: 0.25rem 0.6rem; font-size: 0.75rem; }
 .qa-fix-pending { color: #b45309; font-weight: 600; }
 .qa-cell-fix__wrap { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
 .qa-cell-fix__text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

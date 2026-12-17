@@ -5,6 +5,7 @@
 import * as qaRecordRepository from '../repositories/qaRecordRepository.js';
 import { AppError } from '../utils/errors.js';
 import { toCsv } from '../utils/csv.js';
+import { taskIdFilter } from './qaRecordService.js';
 
 const BOLIVIA_OFFSET_MS = -4 * 60 * 60 * 1000;
 const MONTH_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/;
@@ -116,7 +117,13 @@ export function createQaExportService({ pool }) {
 
   return {
     // GET /api/qa-records/admin (D17): every QA saved in the month, read-only.
-    async adminList({ month = currentBoliviaMonth() } = {}) {
+    // With `taskId`, the search of All QA: that QA in any month.
+    async adminList({ month = currentBoliviaMonth(), taskId } = {}) {
+      const filter = taskIdFilter(taskId);
+      if (filter !== undefined) {
+        const rows = await qaRecordRepository.listForExport(pool, { taskId: filter });
+        return { month: null, taskId: filter, records: rows.map(listShape) };
+      }
       const rows = await monthRows(month);
       return { month, records: rows.map(listShape) };
     },

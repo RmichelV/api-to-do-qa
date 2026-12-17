@@ -402,7 +402,7 @@ function checklistWithExtras(checklist, marks, shots) {
 
 // Task ID of a query string: absent or empty means "no filter", anything
 // malformed is a 400 (same rule as saving, D22).
-function taskIdFilter(taskId) {
+export function taskIdFilter(taskId) {
   if (taskId === undefined || taskId === null || taskId === '') return undefined;
   return assertTaskId(taskId);
 }
@@ -876,6 +876,23 @@ export function createQaRecordService({ pool }) {
     // writes what they fixed, only once the QA Shadow closed the QA, and may
     // edit it again while it stays closed. Not found and "not yours" answer
     // the same 404 (no existence leak); an open QA answers 409.
+    // PATCH /api/qa-records/admin/:id/status: the Admin corrects the QA
+    // Status of a closed QA (a wrong severity, say). Nothing else changes.
+    async adminUpdateStatus({ id, body }) {
+      assertNoUnknownFields(body, ['qaStatus']);
+      const qaStatus = assertQaStatus(body?.qaStatus);
+      const record = await qaRecordRepository.findById(pool, id);
+      if (!record) {
+        throw new AppError(404, 'not_found', 'QA record not found.');
+      }
+      const openError = () =>
+        new AppError(409, 'record_open', 'The QA Status can only be corrected after the QA Shadow closes the QA.');
+      if (!record.closed_at) throw openError();
+      const updated = await qaRecordRepository.updateStatusByAdmin(pool, { id, qaStatus });
+      if (!updated) throw openError();
+      return toQaRecordDetailShape(updated);
+    },
+
     async updateFixComment({ id, ownerId, body }) {
       if (!ownerId) {
         throw new AppError(401, 'unauthenticated', 'Sign in to edit a QA.');
