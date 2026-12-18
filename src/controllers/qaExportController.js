@@ -23,7 +23,7 @@ export function createQaExportController({ service, purgeService }) {
     },
 
     async adminList(req, res) {
-      res.json(await service.adminList({ month: req.query.month }));
+      res.json(await service.adminList({ month: req.query.month, taskId: req.query.taskId }));
     },
 
     async adminCsv(req, res) {

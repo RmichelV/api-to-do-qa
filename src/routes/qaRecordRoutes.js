@@ -38,6 +38,8 @@ export default function qaRecordRoutes({ pool }) {
   router.get('/admin/export.csv', adminOnly, (req, res, next) => exports.adminCsv(req, res).catch(next));
   // F8 / D40: the Admin deletes a finished month by hand (logged).
   router.delete('/admin', adminOnly, (req, res, next) => exports.purgeMonth(req, res).catch(next));
+  // The Admin corrects the QA Status of a closed QA.
+  router.patch('/admin/:id/status', adminOnly, (req, res, next) => controller.adminPatchStatus(req, res).catch(next));
   router.get('/history/export.csv', shadowOnly, (req, res, next) => exports.shadowCsv(req, res).catch(next));
 
   // F5 (D14): the review queue and its Task ID search.
@@ -57,6 +59,9 @@ export default function qaRecordRoutes({ pool }) {
   // neither can ever be swallowed by this :id.
   router.get('/:id', (req, res, next) => controller.getRecord(req, res).catch(next));
   router.patch('/:id', (req, res, next) => controller.patch(req, res).catch(next));
+  // table-updates F1: no role guard either; the service only lets the owner
+  // of a closed QA write it.
+  router.patch('/:id/fix-comment', (req, res, next) => controller.patchFixComment(req, res).catch(next));
 
   return router;
 }

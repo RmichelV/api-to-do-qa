@@ -1406,7 +1406,6 @@
             throw new Error((data && data.error) || resp.statusText);
           if (data.error) throw new Error(data.error);
           renderAnchorResults(data);
-          recordQaAnchors(data);
         } catch (error) {
           if (error.name === "AbortError") return;
           anchorDiv.textContent = `Error validating anchor links: ${error.message}`;
@@ -1420,6 +1419,7 @@
         const anchorDiv = document.getElementById("anchor-output");
         if (data.error) {
           anchorDiv.textContent = `Error validating anchor links: ${data.error}`;
+          setQaCheck("anchors", { status: "not_run" });
           return;
         }
 
@@ -1427,6 +1427,7 @@
         const misconfiguredAnchors = data.misconfiguredAnchors || [];
         if (!anchors.length && !misconfiguredAnchors.length) {
           anchorDiv.textContent = "No anchors were found in .ddc-wrapper";
+          setQaCheck("anchors", { status: "pass", result: "No anchors were found", total: 0, failed: 0, items: [] });
           return;
         }
 
@@ -1454,6 +1455,7 @@
         }
 
         anchorDiv.innerHTML = htmlContent;
+        recordQaAnchors(data);
       }
 
       function recordQaAnchors(data) {

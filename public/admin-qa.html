@@ -59,15 +59,17 @@
       </div>
     </header>
 
-    <!-- PLAN F7 (D16, D17, D35, D36): the Admin's read-only list of every QA
-         saved in a month (Bolivia time, D13) and its CSV. Nothing here edits,
-         reopens or changes a Task ID. -->
+    <!-- PLAN F7 (D16, D17, D35, D36): the Admin's list of every QA saved in a
+         month (Bolivia time, D13), its CSV and a Task ID search (any month).
+         The only edit is the QA Status of a closed QA; nothing here reopens
+         a QA or changes a Task ID. -->
     <main class="admin-main">
       <div class="admin-card">
         <h1 class="auth-title">All QA</h1>
         <p class="auth-subtitle">
-          Every QA saved in the chosen month, read-only. Download the CSV any time, also for the
-          month in progress.
+          Every QA saved in the chosen month. Search any month by Task ID, download the CSV any
+          time (also for the month in progress), and use ✎ Edit to correct the QA Status of a
+          closed QA.
         </p>
 
         <p id="aq-error" class="auth-error" role="alert" hidden></p>
@@ -88,27 +90,49 @@
             </div>
             <button type="button" id="aq-load" class="ctrl-btn ctrl-btn--link">Show</button>
           </div>
+          <!-- Task ID search: finds the QA in any month. -->
+          <div class="admin-row qa-filter-row">
+            <div class="input-group">
+              <label for="aq-search">Search by Task ID</label>
+              <input type="text" id="aq-search" autocomplete="off" placeholder="D-147856" />
+            </div>
+            <button type="button" id="aq-search-btn" class="ctrl-btn ctrl-btn--link">Search</button>
+            <button type="button" id="aq-search-clear" class="ctrl-btn ctrl-btn--reset">Clear</button>
+          </div>
+          <!-- Suggestions for the Admin's QA Status correction (free text). -->
+          <datalist id="aq-status-options">
+            <option value="Passed"></option>
+            <option value="Opportunity"></option>
+            <option value="Failed"></option>
+            <option value="Critical"></option>
+          </datalist>
           <p id="aq-count" class="admin-note"></p>
           <div class="admin-table-wrap">
-            <table class="admin-table qa-admin-table">
+            <!-- table-updates R1: the nine standard columns, same order in every
+                 QA table. Read-only: All QA has no Action column. -->
+            <table class="admin-table qa-std-table qa-std-table--plain">
               <colgroup>
+                <col class="qa-col-email" />
                 <col class="qa-col-id" />
-                <col class="qa-col-link" />
-                <col class="qa-col-owner" />
-                <col class="qa-col-date" />
-                <col class="qa-col-date" />
-                <col class="qa-col-person" />
                 <col class="qa-col-status" />
+                <col class="qa-col-text" />
+                <col class="qa-col-person" />
+                <col class="qa-col-date" />
+                <col class="qa-col-text" />
+                <col class="qa-col-date" />
+                <col class="qa-col-link" />
               </colgroup>
               <thead>
                 <tr>
-                  <th scope="col">ID</th>
-                  <th scope="col">CMS Link</th>
-                  <th scope="col">Owner</th>
-                  <th scope="col">Saved</th>
-                  <th scope="col">Completed</th>
-                  <th scope="col">Completed by</th>
+                  <th scope="col">Name</th>
+                  <th scope="col">ID / Task / Case Number</th>
                   <th scope="col">QA Status</th>
+                  <th scope="col">QA Comment</th>
+                  <th scope="col">QA Completed by</th>
+                  <th scope="col">Date QA Completed</th>
+                  <th scope="col">QA Fix Comment</th>
+                  <th scope="col">Date</th>
+                  <th scope="col">CMS Link</th>
                 </tr>
               </thead>
               <tbody id="aq-rows"></tbody>

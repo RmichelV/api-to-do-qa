@@ -11,35 +11,19 @@ const historyRefreshButton = document.getElementById('sh-history-refresh');
 let history = [];
 let historyQuery = '';
 
+// table-updates R1: the nine standard columns (qa-view.js), plus the action.
 function buildHistoryRow(record) {
   const row = document.createElement('tr');
   row.dataset.id = record.id;
 
-  const taskId = document.createElement('td');
-  taskId.className = 'qa-nowrap';
-  const value = document.createElement('span');
-  value.className = 'myqa-task-id';
-  value.textContent = record.taskId;
-  taskId.append(value);
-
-  const owner = document.createElement('td');
-  owner.textContent = fieldOrDash(record.ownerFullName);
-
-  const closed = document.createElement('td');
-  closed.className = 'qa-nowrap';
-  closed.textContent = formatDate(record.closedAt);
-
-  const status = document.createElement('td');
-  status.textContent = fieldOrDash(record.qaStatus);
-
   const action = document.createElement('td');
-  action.className = 'qa-nowrap';
+  action.className = 'qa-cell-action';
   const actions = document.createElement('div');
   actions.className = 'qa-actions';
   action.append(actions);
   actions.append(actionButton('View', 'view'));
 
-  row.append(taskId, owner, closed, status, action);
+  row.append(action, ...QaView.standardCells(record));
   return row;
 }
 

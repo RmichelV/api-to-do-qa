@@ -818,12 +818,13 @@ test('a closed QA gives the owner the status, the comment, the checklist and the
   assert.equal(record.checklistNames['FAIL-01'], 'Cropped images');
   assert.equal(record.checklistNames['OPP-01'], 'Margins and paddings');
 
-  // /mine keeps its F3 shape: no review fields, closed or not.
+  // table-updates F2: /mine carries the status and the comment of a
+  // CLOSED QA for the standard columns, but never the checklist.
   const mine = await request(base, 'GET', '/api/qa-records/mine', undefined, cookieHeader(cookie));
   const row = (await mine.json()).records.find((entry) => entry.id === id);
   assert.ok(!('checklist' in row));
-  assert.ok(!('qaStatus' in row));
-  assert.ok(!('qaComment' in row));
+  assert.equal(row.qaStatus, 'Failed');
+  assert.equal(row.qaComment, 'D / Styling / Failed / Cropped images');
 });
 
 // F6 screen: the "Ver" dialog of "Mis QA" gains the review and the PDF,

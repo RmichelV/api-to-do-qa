@@ -33,6 +33,14 @@ const viewComment = document.getElementById('mq-view-comment');
 const viewChecklist = document.getElementById('mq-view-checklist');
 const viewActions = document.getElementById('mq-view-actions');
 const pdfButton = document.getElementById('mq-view-pdf');
+// table-updates R5: the owner's QA Fix Comment, closed QA only.
+const fixBlock = document.getElementById('mq-fix');
+const fixHelp = document.getElementById('mq-fix-help');
+const fixList = document.getElementById('mq-fix-items');
+const fixActions = document.getElementById('mq-fix-actions');
+const fixError = document.getElementById('mq-fix-error');
+const fixSuccess = document.getElementById('mq-fix-success');
+const fixSave = document.getElementById('mq-fix-save');
 
 let records = [];
 // The QA currently open in the dialog (F6): the PDF is built from it and
@@ -61,15 +69,6 @@ function redirectToLogin() {
   window.location.href = '/login.html';
 }
 
-// The API stores UTC (design §4): only append "Z" when there is no zone.
-function formatDate(value) {
-  if (!value) return '—';
-  const raw = String(value);
-  const iso = /[zZ]|[+-]\d{2}:?\d{2}$/.test(raw) ? raw : `${raw.replace(' ', 'T')}Z`;
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? raw : date.toLocaleString();
-}
-
 function actionButton(label, action, variant = 'ctrl-btn--link') {
   const button = document.createElement('button');
   button.type = 'button';
@@ -81,37 +80,10 @@ function actionButton(label, action, variant = 'ctrl-btn--link') {
   return button;
 }
 
-function taskIdCell(record) {
-  const cell = document.createElement('td');
-  cell.className = 'qa-nowrap';
-  cell.dataset.role = 'task-id';
-  const value = document.createElement('span');
-  value.className = 'myqa-task-id';
-  value.textContent = record.taskId;
-  cell.append(value);
-  if (!record.closedAt) {
-    const wrap = document.createElement('div');
-    wrap.className = 'qa-actions qa-actions--below';
-    wrap.append(actionButton('Edit Task ID', 'edit'));
-    cell.append(wrap);
-  }
-  return cell;
-}
-
-function statusCell(record) {
-  const cell = document.createElement('td');
-  cell.className = 'qa-nowrap';
-  const badge = document.createElement('span');
-  badge.className = `admin-badge ${record.closedAt ? 'admin-badge--closed' : 'admin-badge--on'}`;
-  badge.textContent = record.closedAt ? 'Closed' : 'Open';
-  cell.append(badge);
-  return cell;
-}
-
 // D33: every row can open the read-only view of its saved QA.
 function actionCell() {
   const cell = document.createElement('td');
-  cell.className = 'qa-nowrap';
+  cell.className = 'qa-cell-action';
   const wrap = document.createElement('div');
   wrap.className = 'qa-actions';
   wrap.append(actionButton('View', 'ver'));
@@ -119,18 +91,44 @@ function actionCell() {
   return cell;
 }
 
+// table-updates R1: the nine standard columns (qa-view.js), plus the
+// actions. While the QA is open the ID cell keeps its "Edit Task ID".
 function buildRow(record) {
   const row = document.createElement('tr');
   row.dataset.id = record.id;
-
-  const page = document.createElement('td');
-  page.append(QaView.pageLink(record.pageUrl));
-
-  const saved = document.createElement('td');
-  saved.className = 'qa-nowrap';
-  saved.textContent = formatDate(record.createdAt);
-
-  row.append(taskIdCell(record), page, saved, statusCell(record), actionCell());
+  const cells = QaView.standardCells(record);
+  if (!record.closedAt) {
+    // A small pencil next to the ID, not a full-size button under it.
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'qa-edit-btn';
+    edit.dataset.action = 'edit';
+    edit.title = 'Edit Task ID';
+    edit.setAttribute('aria-label', `Edit Task ID ${record.taskId}`);
+    edit.textContent = '✎ Edit';
+    cells[1].append(edit);
+  }
+  // table-updates R5: the same pencil on the QA Fix Comment of a closed QA
+  // with errors; it opens the view right at the editor.
+  if (record.closedAt && record.issueCount > 0) {
+    const fix = document.createElement('button');
+    fix.type = 'button';
+    fix.className = 'qa-edit-btn';
+    fix.dataset.action = 'fix';
+    fix.title = 'Edit QA Fix Comment';
+    fix.setAttribute('aria-label', `Edit QA Fix Comment of ${record.taskId}`);
+    fix.textContent = '✎ Edit';
+    // The text shrinks with an ellipsis; the pencil never leaves the cell.
+    const text = document.createElement('span');
+    text.className = 'qa-cell-fix__text';
+    text.textContent = cells[6].textContent;
+    const wrap = document.createElement('div');
+    wrap.className = 'qa-cell-fix__wrap';
+    wrap.append(text, fix);
+    cells[6].classList.add('qa-cell-fix');
+    cells[6].replaceChildren(wrap);
+  }
+  row.append(actionCell(), ...cells);
   return row;
 }
 
@@ -324,9 +322,141 @@ function renderView(record) {
   }
 
   renderReview(record);
+  renderFixEditor(record);
 }
 
-async function openView(record) {
+// ── table-updates R5: the QA Fix Comment ───────────────────────────────
+// One row per error of the closed QA (from qa_record_bugs, via fixItems):
+// FIXED, or N/A with its reason. Save is enabled only when every error is
+// marked; the server repeats every rule (409 open / no errors, 404 owner).
+let fixMarks = [];
+
+function fixFeedback(errorText = null, successText = null) {
+  fixError.textContent = errorText ?? '';
+  fixError.hidden = !errorText;
+  fixSuccess.textContent = successText ?? '';
+  fixSuccess.hidden = !successText;
+}
+
+function fixComplete() {
+  return fixMarks.length > 0 && fixMarks.every((mark) => mark.status === 'fixed' || (mark.status === 'na' && mark.reason.trim() !== ''));
+}
+
+function fixToggle(label, pressed, onClick) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = `qa-fix-toggle qa-fix-toggle--${label === 'FIXED' ? 'fixed' : 'na'}`;
+  button.textContent = label;
+  button.setAttribute('aria-pressed', String(pressed));
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function renderFixItems() {
+  fixList.replaceChildren(
+    ...fixMarks.map((mark, index) => {
+      const item = document.createElement('li');
+      item.className = 'qa-fix-item';
+
+      const label = document.createElement('div');
+      label.className = 'qa-fix-item__label';
+      const code = document.createElement('span');
+      code.className = 'qa-fix-item__code';
+      code.textContent = mark.bugId;
+      const text = document.createElement('span');
+      text.textContent = ` · ${mark.device} · ${mark.description}`;
+      label.append(code, text);
+
+      // Pressing the marked option again leaves the error unmarked.
+      const choose = (status) => () => {
+        mark.status = mark.status === status ? null : status;
+        if (mark.status !== 'na') mark.reason = '';
+        fixFeedback();
+        renderFixItems();
+        if (mark.status === 'na') fixList.children[index]?.querySelector('input')?.focus();
+      };
+      const toggles = document.createElement('div');
+      toggles.className = 'qa-fix-item__toggles';
+      toggles.append(
+        fixToggle('FIXED', mark.status === 'fixed', choose('fixed')),
+        fixToggle('N/A', mark.status === 'na', choose('na'))
+      );
+      item.append(label, toggles);
+
+      if (mark.status === 'na') {
+        const reason = document.createElement('input');
+        reason.type = 'text';
+        reason.className = 'qa-fix-item__reason';
+        reason.maxLength = 500;
+        reason.placeholder = 'Why is it N/A?';
+        reason.setAttribute('aria-label', `Why ${mark.bugId} is N/A`);
+        reason.value = mark.reason;
+        reason.addEventListener('input', () => {
+          mark.reason = reason.value;
+          fixSave.disabled = !fixComplete();
+        });
+        item.append(reason);
+      }
+      return item;
+    })
+  );
+  fixSave.disabled = !fixComplete();
+}
+
+function renderFixEditor(record) {
+  const items = record.closedAt ? record.fixItems ?? [] : [];
+  fixBlock.hidden = !record.closedAt;
+  fixFeedback();
+  fixMarks = items.map((item) => ({ ...item, reason: item.reason ?? '' }));
+  const hasIssues = fixMarks.length > 0;
+  fixHelp.textContent = hasIssues
+    ? 'Mark every error as FIXED, or N/A with the reason it does not apply. You can change it later.'
+    : 'No issues to fix: the QA Shadow did not report any error.';
+  fixList.hidden = !hasIssues;
+  fixActions.hidden = !hasIssues;
+  renderFixItems();
+}
+
+async function saveFixComment() {
+  if (!viewing?.closedAt || !fixComplete()) return;
+  const record = viewing;
+  fixFeedback();
+  fixSave.disabled = true;
+  try {
+    const response = await fetch(`/api/qa-records/${record.id}/fix-comment`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: fixMarks.map((mark) =>
+          mark.status === 'na' ? { id: mark.id, status: 'na', reason: mark.reason } : { id: mark.id, status: 'fixed' }
+        ),
+      }),
+    });
+    const body = await response.json().catch(() => null);
+    if (response.status === 401 && body?.error === 'unauthenticated') {
+      redirectToLogin();
+      return;
+    }
+    if (!response.ok) {
+      fixFeedback(body?.message ?? `The server answered ${response.status}.`);
+      return;
+    }
+    viewing = { ...record, ...body.record };
+    renderFixEditor(viewing);
+    fixFeedback(null, 'Fix comment saved.');
+    await loadRecords();
+  } catch {
+    fixFeedback('Could not reach the server. Try again.');
+  } finally {
+    fixSave.disabled = !fixComplete();
+  }
+}
+
+fixSave.addEventListener('click', saveFixComment);
+
+// `atFix`: the QA Fix Comment pencil opens the same view, scrolled to
+// the editor at its end.
+async function openView(record, { atFix = false } = {}) {
   clearFeedback();
   const detail = await fetchRecord(record.id);
   if (!detail) return;
@@ -334,6 +464,10 @@ async function openView(record) {
   renderView(detail);
   if (typeof viewDialog.showModal === 'function') viewDialog.showModal();
   else viewDialog.setAttribute('open', '');
+  if (atFix && !fixBlock.hidden) {
+    fixBlock.scrollIntoView({ block: 'start' });
+    fixList.querySelector('button')?.focus({ preventScroll: true });
+  }
 }
 
 // ── F6: the PDF of a closed QA ─────────────────────────────────────────
@@ -397,6 +531,7 @@ rows.addEventListener('click', (event) => {
   if (!record) return;
 
   if (button.dataset.action === 'edit') startEdit(row, record);
+  if (button.dataset.action === 'fix') openView(record, { atFix: true });
   if (button.dataset.action === 'ver') openView(record);
 });
 

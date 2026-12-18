@@ -65,7 +65,7 @@
         <p class="auth-subtitle">
           Your saved QA tasks for the current month (cut in Bolivia time). After saving, the only
           thing you can change is the Task ID — the note and the summary are fixed, and once the QA
-          Shadow closes the QA nothing can be edited anymore.
+          Shadow closes the QA you can only write your QA Fix Comment.
         </p>
 
         <p id="mq-error" class="auth-error" role="alert" hidden></p>
@@ -77,14 +77,33 @@
             <button type="button" id="mq-refresh" class="ctrl-btn ctrl-btn--link">Refresh</button>
           </div>
           <div class="admin-table-wrap">
-            <table class="admin-table" id="mq-table">
+            <!-- table-updates R1: the actions, then the nine standard columns,
+                 same order in every QA table. -->
+            <table class="admin-table qa-std-table" id="mq-table">
+              <colgroup>
+                <col class="qa-col-action" />
+                <col class="qa-col-email" />
+                <col class="qa-col-id" />
+                <col class="qa-col-status" />
+                <col class="qa-col-text" />
+                <col class="qa-col-person" />
+                <col class="qa-col-date" />
+                <col class="qa-col-text" />
+                <col class="qa-col-date" />
+                <col class="qa-col-link" />
+              </colgroup>
               <thead>
                 <tr>
-                  <th scope="col">Task ID</th>
-                  <th scope="col">Page</th>
-                  <th scope="col">Saved</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Action</th>
+                  <th scope="col" class="qa-cell-action">Action</th>
+                  <th scope="col">Name</th>
+                  <th scope="col">ID / Task / Case Number</th>
+                  <th scope="col">QA Status</th>
+                  <th scope="col">QA Comment</th>
+                  <th scope="col">QA Completed by</th>
+                  <th scope="col">Date QA Completed</th>
+                  <th scope="col">QA Fix Comment</th>
+                  <th scope="col">Date</th>
+                  <th scope="col">CMS Link</th>
                 </tr>
               </thead>
               <tbody id="mq-records"></tbody>
@@ -133,6 +152,22 @@
           <div id="mq-view-checklist"></div>
         </section>
       </div>
+
+      <!-- table-updates R5: the owner marks each error of the closed QA as
+           FIXED or N/A (with the reason); the server writes the text.
+           Outside #mq-view-body, so the editor never goes into the PDF. -->
+      <section class="myqa-view__block qa-fix-editor" id="mq-fix" hidden>
+        <h4 class="admin-subtitle">QA Fix Comment</h4>
+        <p id="mq-fix-help" class="admin-note">
+          Mark every error as FIXED, or N/A with the reason it does not apply. You can change it later.
+        </p>
+        <ul id="mq-fix-items" class="qa-fix-list"></ul>
+        <p id="mq-fix-error" class="auth-error" role="alert" hidden></p>
+        <p id="mq-fix-success" class="auth-success" role="status" hidden></p>
+        <div class="qa-actions" id="mq-fix-actions">
+          <button type="button" id="mq-fix-save" class="ctrl-btn ctrl-btn--pdf" disabled>Save fix comment</button>
+        </div>
+      </section>
 
       <!-- F6: only a closed QA can be downloaded (the button is hidden for
            an open one) and the PDF is built from #mq-view-body. -->

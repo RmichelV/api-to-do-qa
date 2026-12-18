@@ -40,15 +40,17 @@ const APP_ORIGIN = 'http://localhost:4000';
 const PASSWORD = 'csv test password 1';
 
 // D35, exactly and in this order.
+// table-updates R1/R4: the nine standard columns, exactly and in this order.
 const HEADER = [
-  'CMS Link',
-  'Filter Date',
-  'Date QA Completed',
-  'ID',
-  'Owner',
-  'QA Comment',
-  'QA Completed By',
+  'Name',
+  'ID / Task / Case Number',
   'QA Status',
+  'QA Comment',
+  'QA Completed by',
+  'Date QA Completed',
+  'QA Fix Comment',
+  'Date',
+  'CMS Link',
 ];
 
 async function clean(pool) {
@@ -219,9 +221,15 @@ test('admin CSV: 401 anonymous, 403 for qa_engineer and qa_shadow', { skip: skip
   }
 });
 
-test('admin CSV: the D35 columns, the QA of the Bolivia month, BOM and attachment', { skip: skipReason }, async (t) => {
+test('admin CSV: the standard columns, the QA of the Bolivia month, BOM and attachment', { skip: skipReason }, async (t) => {
   const { base, pool } = await startApp(t);
   await seedScenario(pool);
+  await pool.execute("UPDATE qa_records SET qa_fix_comment = 'Fixed the margins' WHERE task_id = 'D-180244'");
+  // table-updates R5: a closed QA with errors the owner has not marked yet.
+  const [[pending]] = await pool.execute("SELECT id FROM qa_records WHERE task_id = 'D-180733'");
+  await qaRecordRepository.insertBugs(pool, pending.id, [
+    { bugId: 'FAIL-01', source: 'manual', device: 'D', type: 'Styling', severity: 'Failed', description: 'Cropped images' },
+  ]);
   const cookie = await loginAs(base, 'csv-admin@example.com');
 
   const response = await get(base, '/api/qa-records/admin/export.csv?month=2026-03', cookie);
@@ -233,9 +241,9 @@ test('admin CSV: the D35 columns, the QA of the Bolivia month, BOM and attachmen
   assert.equal(lines[0], HEADER.join(','));
   // Saved in March (Bolivia), oldest first; February's record stays out.
   assert.deepEqual(lines.slice(1), [
-    'https://example.com/landing/,03/01/26,03/03/26,D-180244,nicole@example.com,D/M / Styling / Opportunity / margins,Edmundo Morales,Opportunity',
-    'https://example.com/landing/,03/10/26,,D-180418,nicole@example.com,,,In progress',
-    'https://example.com/landing/,03/11/26,03/12/26,D-180733,nicole@example.com,,Other Shadow,Passed',
+    'nicole@example.com,D-180244,Opportunity,D/M / Styling / Opportunity / margins,Edmundo Morales,03/03/26,Fixed the margins,03/01/26,https://example.com/landing/',
+    'nicole@example.com,D-180418,In progress,,,,,03/10/26,https://example.com/landing/',
+    'nicole@example.com,D-180733,Passed,,Other Shadow,03/12/26,Pending,03/11/26,https://example.com/landing/',
   ]);
 });
 
@@ -253,6 +261,9 @@ test('admin list: read-only JSON of the same month, 400 for a malformed month', 
   assert.equal(closed.ownerEmail, 'nicole@example.com');
   assert.equal(closed.closedByName, 'Edmundo Morales');
   assert.equal(closed.qaStatus, 'Opportunity');
+  // table-updates F4: the QA Comment column of All QA, closed QA only.
+  assert.equal(closed.qaComment, 'D/M / Styling / Opportunity / margins');
+  assert.equal(records[1].qaComment, null);
   assert.ok(closed.closedAt);
   assert.equal(records[1].closedAt, null);
 
@@ -279,11 +290,11 @@ test('shadow CSV: only the QA this Shadow closed in the range, never open or for
   assert.equal(lines[0], HEADER.join(','));
   // Closed by this Shadow in March (Bolivia), oldest closure first: the
   // February record closed on 03/02 counts, the open and foreign ones never.
-  assert.deepEqual(lines.slice(1).map((line) => line.split(',')[3]), ['D-179000', 'D-180244']);
+  assert.deepEqual(lines.slice(1).map((line) => line.split(',')[1]), ['D-179000', 'D-180244']);
 
   // A single day.
   const day = await get(base, '/api/qa-records/history/export.csv?from=2026-03-03&to=2026-03-03', shadow);
-  assert.deepEqual(csvLines(await readCsv(day)).slice(1).map((line) => line.split(',')[3]), ['D-180244']);
+  assert.deepEqual(csvLines(await readCsv(day)).slice(1).map((line) => line.split(',')[1]), ['D-180244']);
 
   for (const query of ['from=2026-03-05&to=2026-03-01', 'from=03-01-2026&to=2026-03-02', 'from=2026-02-30&to=2026-03-02']) {
     const invalid = await get(base, `/api/qa-records/history/export.csv?${query}`, shadow);
@@ -326,4 +337,104 @@ test('admin-qa.html and its script are admin-only pages', { skip: skipReason }, 
     assert.equal((await get(base, file, shadow)).status, 403, `${file} as qa_shadow`);
     assert.equal((await get(base, file, admin)).status, 200, `${file} as admin`);
   }
+});
+
+// Admin extras: Task ID search in All QA (any month) and the Admin-only
+// correction of the QA Status of a closed QA.
+function send(base, method, path, cookie, body, origin = APP_ORIGIN) {
+  return fetch(`${base}${path}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: origin,
+      ...(cookie ? { Cookie: `qa_session=${cookie}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+async function storedStatus(pool, taskId) {
+  const [[row]] = await pool.execute('SELECT qa_status, closed_at FROM qa_records WHERE task_id = ?', [taskId]);
+  return row;
+}
+
+test('admin list: the Task ID search finds the QA in any month', { skip: skipReason }, async (t) => {
+  const { base, pool } = await startApp(t);
+  await seedScenario(pool);
+  const cookie = await loginAs(base, 'csv-admin@example.com');
+
+  // D-179000 was saved in February: the month of the picker does not matter.
+  for (const query of ['taskId=D-179000', 'taskId=d-179000', 'month=2026-03&taskId=D-179000']) {
+    const response = await get(base, `/api/qa-records/admin?${query}`, cookie);
+    assert.equal(response.status, 200, query);
+    const { records } = await response.json();
+    assert.deepEqual(records.map((record) => record.taskId), ['D-179000'], query);
+  }
+
+  const none = await (await get(base, '/api/qa-records/admin?taskId=D-999999', cookie)).json();
+  assert.deepEqual(none.records, []);
+
+  const invalid = await get(base, '/api/qa-records/admin?taskId=not%20an%20id', cookie);
+  assert.equal(invalid.status, 400);
+  assert.equal((await invalid.json()).error, 'validation_error');
+
+  const engineer = await loginAs(base, 'nicole@example.com');
+  assert.equal((await get(base, '/api/qa-records/admin?taskId=D-179000', engineer)).status, 403);
+});
+
+test('admin status: an Admin corrects the QA Status of a closed QA', { skip: skipReason }, async (t) => {
+  const { base, pool } = await startApp(t);
+  await seedScenario(pool);
+  const [[closed]] = await pool.execute("SELECT id FROM qa_records WHERE task_id = 'D-180244'");
+  const cookie = await loginAs(base, 'csv-admin@example.com');
+
+  const response = await send(base, 'PATCH', `/api/qa-records/admin/${closed.id}/status`, cookie, { qaStatus: '  Passed  ' });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).record.qaStatus, 'Passed');
+  assert.equal((await storedStatus(pool, 'D-180244')).qa_status, 'Passed');
+
+  const list = await (await get(base, '/api/qa-records/admin?taskId=D-180244', cookie)).json();
+  assert.equal(list.records[0].qaStatus, 'Passed');
+  const csv = csvLines(await readCsv(await get(base, '/api/qa-records/admin/export.csv?month=2026-03', cookie)));
+  assert.equal(csv[1].split(',')[2], 'Passed');
+});
+
+test('admin status: open, unknown and invalid requests change nothing', { skip: skipReason }, async (t) => {
+  const { base, pool } = await startApp(t);
+  await seedScenario(pool);
+  const [[closed]] = await pool.execute("SELECT id FROM qa_records WHERE task_id = 'D-180244'");
+  const [[open]] = await pool.execute("SELECT id FROM qa_records WHERE task_id = 'D-180418'");
+  const cookie = await loginAs(base, 'csv-admin@example.com');
+
+  const openResponse = await send(base, 'PATCH', `/api/qa-records/admin/${open.id}/status`, cookie, { qaStatus: 'Passed' });
+  assert.equal(openResponse.status, 409);
+  assert.equal((await openResponse.json()).error, 'record_open');
+  assert.deepEqual(await storedStatus(pool, 'D-180418'), { qa_status: null, closed_at: null });
+
+  const unknown = await send(base, 'PATCH', `/api/qa-records/admin/${randomUUID()}/status`, cookie, { qaStatus: 'Passed' });
+  assert.equal(unknown.status, 404);
+
+  for (const body of [{}, { qaStatus: '' }, { qaStatus: '   ' }, { qaStatus: 42 }, { qaStatus: 'x'.repeat(256) }, { qaStatus: 'Passed', qaComment: 'no' }]) {
+    const invalid = await send(base, 'PATCH', `/api/qa-records/admin/${closed.id}/status`, cookie, body);
+    assert.equal(invalid.status, 400, JSON.stringify(body).slice(0, 60));
+    assert.equal((await invalid.json()).error, 'validation_error');
+  }
+  assert.equal((await storedStatus(pool, 'D-180244')).qa_status, 'Opportunity');
+});
+
+test('admin status: only an Admin can change the QA Status', { skip: skipReason }, async (t) => {
+  const { base, pool } = await startApp(t);
+  await seedScenario(pool);
+  const [[closed]] = await pool.execute("SELECT id FROM qa_records WHERE task_id = 'D-180244'");
+  const path = `/api/qa-records/admin/${closed.id}/status`;
+
+  assert.equal((await send(base, 'PATCH', path, null, { qaStatus: 'Passed' })).status, 401);
+  for (const email of ['nicole@example.com', 'edmundo@example.com']) {
+    const cookie = await loginAs(base, email);
+    assert.equal((await send(base, 'PATCH', path, cookie, { qaStatus: 'Passed' })).status, 403, email);
+  }
+  const admin = await loginAs(base, 'csv-admin@example.com');
+  assert.equal((await send(base, 'PATCH', path, admin, { qaStatus: 'Passed' }, 'https://evil.example')).status, 403);
+
+  assert.equal((await storedStatus(pool, 'D-180244')).qa_status, 'Opportunity');
 });

@@ -30,34 +30,21 @@ async function takeOrReview(record) {
   window.location.href = SHADOW_PAGES.review(taken.id);
 }
 
+// table-updates R1: the nine standard columns (qa-view.js), plus the action.
 function buildPendingRow(record) {
   const row = document.createElement('tr');
   row.dataset.id = record.id;
 
-  const taskId = document.createElement('td');
-  taskId.className = 'qa-nowrap';
-  const value = document.createElement('span');
-  value.className = 'myqa-task-id';
-  value.textContent = record.taskId;
-  taskId.append(value);
-
-  const owner = document.createElement('td');
-  owner.textContent = fieldOrDash(record.ownerFullName);
-
-  const saved = document.createElement('td');
-  saved.className = 'qa-nowrap';
-  saved.textContent = formatDate(record.createdAt);
-
   // The queue only holds other people's open QAs and the ones this Shadow
   // took (D5/D10): a QA this Shadow already took says "Revisar" instead of "Tomar".
   const action = document.createElement('td');
-  action.className = 'qa-nowrap';
+  action.className = 'qa-cell-action';
   const actions = document.createElement('div');
   actions.className = 'qa-actions';
   action.append(actions);
   actions.append(actionButton(record.reviewerId ? 'Continue' : 'Take', 'take'));
 
-  row.append(taskId, linkCell(record.pageUrl), owner, saved, action);
+  row.append(action, ...QaView.standardCells(record));
   return row;
 }
 

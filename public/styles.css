@@ -566,25 +566,131 @@ body.auth-body {
 .qa-seg--device span { padding: 0.3rem 0.55rem; }
 .qa-device-hint { font-size: 0.75rem; color: #9ca3af; }
 
-/* All QA (Admin): fixed columns, one line per cell, long text cut with an
-   ellipsis (full text in the tooltip). On a narrow screen the table scrolls
-   sideways inside .admin-table-wrap instead of crushing its columns. */
-.qa-admin-table { table-layout: fixed; min-width: 62rem; }
-.qa-admin-table th,
-.qa-admin-table td {
+/* table-updates R1: the nine standard columns of every QA table. Fixed
+   columns, one line per cell, long text cut with an ellipsis (full text in
+   the tooltip); a narrow screen scrolls sideways inside .admin-table-wrap. */
+/* Separate borders: with collapsed ones a sticky cell loses its border and
+   its shadow, and the scrolled content shows through the edge. */
+.qa-std-table {
+  table-layout: fixed;
+  min-width: 116rem;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.qa-std-table th,
+.qa-std-table td { border-width: 0 1px 1px 0; }
+.qa-std-table thead th { border-top-width: 1px; }
+.qa-std-table th:first-child,
+.qa-std-table td:first-child { border-left-width: 1px; }
+/* All QA has no Action column (read-only), so it is narrower. */
+.qa-std-table--plain { min-width: 112rem; }
+/* All QA: room for the status badge plus the Admin's ✎ Edit. */
+.qa-std-table--plain .qa-col-status { width: 13rem; }
+/* While the Admin edits a QA Status: room for the field, Save and Cancel. */
+.qa-std-table--plain.qa-std-table--editing-status { min-width: 123rem; }
+.qa-std-table--plain.qa-std-table--editing-status .qa-col-status { width: 24rem; }
+.qa-std-table th,
+.qa-std-table td {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   overflow-wrap: normal;
   vertical-align: middle;
 }
-.qa-admin-table .qa-col-id { width: 7.5rem; }
-.qa-admin-table .qa-col-owner { width: 11rem; }
-.qa-admin-table .qa-col-date { width: 8.5rem; }
-.qa-admin-table .qa-col-person { width: 9.5rem; }
-.qa-admin-table .qa-col-status { width: 12rem; }
-.qa-admin-table .qa-url { display: block; max-width: 100%; }
-.qa-admin-table .qa-nowrap { width: auto; }
+.qa-std-table .qa-col-id { width: 11rem; }
+.qa-std-table .qa-col-email { width: 15rem; }
+.qa-std-table .qa-col-person { width: 9.5rem; }
+.qa-std-table .qa-col-status { width: 10rem; }
+.qa-std-table .qa-col-text { width: 13rem; }
+.qa-std-table .qa-col-date { width: 9.5rem; }
+.qa-std-table .qa-col-action { width: 7rem; }
+.qa-std-table .qa-col-link { width: 18rem; }
+.qa-std-table .qa-url { display: block; max-width: 100%; }
+/* The actions stay in view at the left while the other columns scroll
+   behind them, so the cell needs its own opaque background per row state. */
+.qa-std-table .qa-cell-action {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #fff;
+  box-shadow: 6px 0 8px -6px rgba(15, 23, 42, 0.25);
+}
+.qa-std-table thead .qa-cell-action { background: #f8f9fb; }
+.qa-std-table tbody tr:nth-child(even) .qa-cell-action { background: #fafafa; }
+.qa-std-table tbody tr:hover .qa-cell-action { background: #eff6ff; }
+/* The ID cell may hold the "Edit Task ID" button and its inline editor. */
+.qa-std-table td.qa-cell-id { white-space: normal; overflow: visible; }
+.qa-std-table td.qa-cell-id .myqa-task-id { vertical-align: middle; }
+.qa-std-table td.qa-cell-id .admin-row input { width: 7rem; min-width: 0; }
+.qa-edit-btn {
+  margin-left: 0.4rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.4;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.qa-edit-btn:hover { background: #e0e7ff; border-color: #a5b4fc; }
+.qa-edit-btn:focus-visible { outline: 2px solid #6366f1; outline-offset: 1px; }
+/* table-updates R5: one row per error, FIXED / N/A (+ reason). */
+.qa-fix-list { list-style: none; margin: 0.5rem 0; padding: 0; display: grid; gap: 0.5rem; }
+.qa-fix-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.4rem 0.75rem;
+  align-items: center;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+}
+.qa-fix-item__code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 600; }
+.qa-fix-item__toggles { display: flex; gap: 0.35rem; }
+.qa-fix-item__reason {
+  grid-column: 1 / -1;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font: inherit;
+}
+.qa-fix-toggle {
+  padding: 0.2rem 0.7rem;
+  border: 1px solid #d1d5db;
+  border-radius: 999px;
+  background: #fff;
+  color: #374151;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.qa-fix-toggle--fixed[aria-pressed="true"] { background: #dcfce7; border-color: #22c55e; color: #166534; }
+.qa-fix-toggle--na[aria-pressed="true"] { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+.qa-fix-toggle:focus-visible { outline: 2px solid #6366f1; outline-offset: 1px; }
+/* All QA: the Admin's inline QA Status correction. */
+.qa-status-editor { display: flex; align-items: center; gap: 0.35rem; }
+.qa-status-input {
+  min-width: 10rem;
+  flex: 1 1 auto;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.8rem;
+}
+.qa-status-editor .ctrl-btn { flex: none; padding: 0.25rem 0.6rem; font-size: 0.75rem; }
+.qa-fix-pending { color: #b45309; font-weight: 600; }
+.qa-cell-fix__wrap { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+.qa-cell-fix__text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qa-cell-fix .qa-edit-btn { flex: none; margin-left: 0; }
 
 /* F8 / D40: "Delete this month" and its confirmation. */
 .ctrl-btn:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
