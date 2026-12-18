@@ -9,6 +9,7 @@ import { runMigrations } from '../scripts/migrate.js';
 import { createApp } from '../src/app.js';
 import * as userRepository from '../src/repositories/userRepository.js';
 import * as qaRecordRepository from '../src/repositories/qaRecordRepository.js';
+import { toQaRecordShape, toShadowShape } from '../src/services/qaRecordService.js';
 import { hash as hashPassword } from '../src/services/passwordService.js';
 import { PUBLIC_DIR } from '../src/paths.js';
 
@@ -37,6 +38,20 @@ function testConfig() {
 
 const skipReason =
   !testConfig() && 'TEST_DB_HOST/NAME/USER not set (never falls back to DB_*)';
+
+test('WOMS/PA task link is exposed only in the QA Shadow shape', () => {
+  const record = {
+    id: 'record-id',
+    task_id: 'D-174735',
+    owner_id: 'owner-id',
+    page_url: 'https://example.com/inventory/',
+    woms_task_link: 'https://woms.example.com/tasks/D-174735',
+    summary: summaryFixture(),
+  };
+
+  assert.equal(Object.hasOwn(toQaRecordShape(record), 'womsTaskLink'), false);
+  assert.equal(toShadowShape(record).womsTaskLink, record.woms_task_link);
+});
 
 const APP_ORIGIN = 'http://localhost:4000';
 
@@ -142,6 +157,7 @@ function saveBody(overrides = {}) {
   return {
     taskId: 'D-174735',
     pageUrl: 'https://example.com/inventory/',
+    womsTaskLink: 'https://woms.example.com/tasks/D-174735',
     note: 'Special spec: keep the CTA above the fold.',
     summary: summaryFixture(),
     ...overrides,
@@ -199,11 +215,13 @@ test('saving a QA stores one record owned by the session user (D3, D12)', { skip
   assert.equal(body.record.taskId, 'D-174735');
   assert.equal(body.record.ownerId, ownerId);
   assert.equal(body.record.pageUrl, 'https://example.com/inventory/');
+  assert.equal(Object.hasOwn(body.record, 'womsTaskLink'), false);
   assert.equal(body.record.note, 'Special spec: keep the CTA above the fold.');
   assert.deepEqual(body.record.summary, summaryFixture());
 
   const stored = await qaRecordRepository.findByTaskId(pool, 'D-174735');
   assert.equal(stored.owner_id, ownerId);
+  assert.equal(stored.woms_task_link, 'https://woms.example.com/tasks/D-174735');
   assert.equal(stored.note_for_shadow, 'Special spec: keep the CTA above the fold.');
   assert.deepEqual(stored.summary, summaryFixture());
   // Review fields stay empty until a QA Shadow closes the record (F5).
@@ -212,6 +230,31 @@ test('saving a QA stores one record owned by the session user (D3, D12)', { skip
   assert.equal(stored.checklist, null);
   assert.equal(stored.critical_count, 0);
   assert.deepEqual(stored.bugs, []);
+});
+
+test('WOMS/PA task link is optional and stored only as an HTTP URL', { skip: skipReason }, async (t) => {
+  const { base, pool, cookie } = await seedAndLogin(t);
+  const response = await request(
+    base,
+    'POST',
+    '/api/qa-records',
+    saveBody({ taskId: 'D-174736', womsTaskLink: '  ' }),
+    cookieHeader(cookie)
+  );
+
+  assert.equal(response.status, 201);
+  assert.equal(Object.hasOwn((await response.json()).record, 'womsTaskLink'), false);
+  assert.equal((await qaRecordRepository.findByTaskId(pool, 'D-174736')).woms_task_link, null);
+
+  const invalid = await request(
+    base,
+    'POST',
+    '/api/qa-records',
+    saveBody({ taskId: 'D-174737', womsTaskLink: 'javascript:alert(1)' }),
+    cookieHeader(cookie)
+  );
+  assert.equal(invalid.status, 400);
+  assert.equal((await invalid.json()).error, 'validation_error');
 });
 
 test('a second save with the same Task ID answers 409 and leaves the first intact', { skip: skipReason }, async (t) => {
@@ -390,6 +433,9 @@ test('index.html saves only through the Save QA button', () => {
 
   assert.match(html, /id="save-task-id"/);
   assert.match(html, /id="save-qa-note"/);
+  assert.match(html, /id="save-woms-task-link"/);
+  assert.match(html, /WOMS\/PA Task Link/);
+  assert.match(html, /womsTaskLink: womsTaskLinkInput\.value/);
   assert.match(html, /id="save-qa-button"/);
   assert.match(html, /onclick="saveQaRecord\(\)"/);
   assert.match(html, /Save QA/);
@@ -400,6 +446,14 @@ test('index.html saves only through the Save QA button', () => {
   const posts = html.match(/fetch\("\/api\/qa-records"/g) ?? [];
   assert.equal(posts.length, 1, 'only saveQaRecord may POST to /api/qa-records');
   assert.match(html, /async function saveQaRecord/);
+  assert.match(html, /id="save-qa-links-reminder"/);
+  assert.match(html, /Remember to add the links from the Links section in WOMS\/PA before saving this QA\./);
+  assert.equal((html.match(/confirmAnalysisStart/g) ?? []).length, 0);
+  assert.equal((html.match(/confirmQaLinksBeforeSave/g) ?? []).length, 2);
+  const saveHandlerStart = html.indexOf('async function saveQaRecord()');
+  const saveHandlerEnd = html.indexOf('function countQaFailureFindings()', saveHandlerStart);
+  assert.ok(saveHandlerStart >= 0 && saveHandlerEnd > saveHandlerStart);
+  assert.match(html.slice(saveHandlerStart, saveHandlerEnd), /await confirmQaLinksBeforeSave\(\)/);
 });
 
 // ---------------------------------------------------------------------

@@ -37,6 +37,7 @@ import {
 const TASK_ID_PATTERN = /^(?:[A-Z]-\d+|MS\d+)$/i;
 const MAX_TASK_ID_LENGTH = 50; // column task_id VARCHAR(50)
 const MAX_PAGE_URL_LENGTH = 2048; // column page_url VARCHAR(2048)
+const MAX_WOMS_TASK_LINK_LENGTH = 2048; // column woms_task_link VARCHAR(2048)
 const MAX_NOTE_LENGTH = 2000; // bounded so a note never blows up TEXT
 const MAX_SUMMARY_BYTES = 16 * 1024; // D3: 16 KB per record
 // `warn` is the tool's orange result (e.g. only an sr-only H1): shown as a
@@ -79,6 +80,32 @@ function assertPageUrl(value) {
     throw new AppError(400, 'validation_error', 'pageUrl must be an http or https URL.');
   }
   return pageUrl;
+}
+
+function assertWomsTaskLink(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') {
+    throw new AppError(400, 'validation_error', 'womsTaskLink must be a string.');
+  }
+  const taskLink = value.trim();
+  if (taskLink === '') return null;
+  if (taskLink.length > MAX_WOMS_TASK_LINK_LENGTH) {
+    throw new AppError(
+      400,
+      'validation_error',
+      `womsTaskLink must be at most ${MAX_WOMS_TASK_LINK_LENGTH} characters.`
+    );
+  }
+  let protocol;
+  try {
+    protocol = new URL(taskLink).protocol;
+  } catch {
+    protocol = null;
+  }
+  if (protocol !== 'http:' && protocol !== 'https:') {
+    throw new AppError(400, 'validation_error', 'womsTaskLink must be an http or https URL.');
+  }
+  return taskLink;
 }
 
 // IDs use one letter, dash, digits, or MS followed directly by digits.
@@ -593,6 +620,7 @@ export function toMineListShape(record) {
 export function toShadowShape(record) {
   return {
     ...toQaRecordShape(record),
+    womsTaskLink: record.woms_task_link ?? null,
     ownerEmail: record.owner_email ?? null,
     ownerFullName: record.owner_full_name ?? null,
     reviewerId: record.reviewer_id ?? null,
@@ -735,12 +763,13 @@ export function createQaRecordService({ pool }) {
     // POST /api/qa-records. Returns the created record; 409 when the Task
     // ID is already taken, 400 when the payload does not match the shape.
     async createQaRecord({ body, ownerId }) {
-      assertNoUnknownFields(body, ['taskId', 'pageUrl', 'note', 'summary']);
+      assertNoUnknownFields(body, ['taskId', 'pageUrl', 'womsTaskLink', 'note', 'summary']);
       if (!ownerId) {
         throw new AppError(401, 'unauthenticated', 'Sign in to save a QA.');
       }
       const taskId = assertTaskId(body?.taskId);
       const pageUrl = assertPageUrl(body?.pageUrl);
+      const womsTaskLink = assertWomsTaskLink(body?.womsTaskLink);
       const note = assertNote(body?.note);
       const summary = assertSummary(body?.summary);
 
@@ -758,6 +787,7 @@ export function createQaRecordService({ pool }) {
           taskId,
           ownerId,
           pageUrl,
+          womsTaskLink,
           noteForShadow: note,
           summary,
         });

@@ -1015,6 +1015,16 @@ body.action-nav-expanded .action-nav__label {
   margin-bottom: 0;
 }
 
+.save-qa__fields {
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.2fr) minmax(0, 1.4fr);
+}
+
+@media (max-width: 760px) {
+  .save-qa__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .input-group > label {
   display: block;
   margin-bottom: 0.4rem;
@@ -1036,6 +1046,7 @@ body.action-nav-expanded .action-nav__label {
 input[aria-invalid="true"]#url { border-color: #a62e32; }
 
 input[type="text"],
+input[type="url"],
 textarea {
   width: 100%;
   padding: 0.6rem 0.8rem;
@@ -1050,6 +1061,7 @@ textarea {
 }
 
 input[type="text"]:focus,
+input[type="url"]:focus,
 textarea:focus {
   border-color: #2563eb;
   background: #fff;
@@ -1057,6 +1069,7 @@ textarea:focus {
 }
 
 input[type="text"]::placeholder,
+input[type="url"]::placeholder,
 textarea::placeholder { color: #9ca3af; }
 
 textarea {

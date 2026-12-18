@@ -62,6 +62,7 @@ const ALL_MIGRATIONS = [
   '006_add_qa_shadow_role',
   '007_create_qa_purge_log',
   '008_add_qa_fix_comment',
+  '009_add_woms_task_link',
 ];
 
 const ALL_TABLES = ['users', 'user_sessions', 'login_attempts', 'qa_records', 'qa_record_bugs', 'qa_purge_log'];

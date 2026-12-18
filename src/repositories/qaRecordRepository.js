@@ -10,7 +10,7 @@
 // Every function takes the pool explicitly: tests point the same code at the
 // test database (design §4.5).
 const INSERT_COLUMNS =
-  'id, task_id, owner_id, page_url, note_for_shadow, summary, checklist, ' +
+  'id, task_id, owner_id, page_url, woms_task_link, note_for_shadow, summary, checklist, ' +
   'critical_count, failed_count, opportunity_count, reviewer_id, qa_comment, ' +
   'qa_status, closed_at, closed_by, created_at, updated_at';
 // table-updates F1: qa_fix_comment is read everywhere but never inserted
@@ -41,6 +41,7 @@ export async function insert(
     taskId,
     ownerId,
     pageUrl,
+    womsTaskLink = null,
     noteForShadow = null,
     summary,
     checklist = null,
@@ -56,12 +57,13 @@ export async function insert(
   }
 ) {
   await pool.execute(
-    `INSERT INTO qa_records (${INSERT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO qa_records (${INSERT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       taskId,
       ownerId,
       pageUrl,
+      womsTaskLink,
       noteForShadow,
       toJsonColumn(summary),
       toJsonColumn(checklist),

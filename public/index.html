@@ -157,9 +157,9 @@
       <section class="form-card save-qa" id="save-qa-card">
         <div class="save-qa__header">
           <h3>Save QA</h3>
-          <span>Saves the run's summary. Running the tool never saves anything; run an analysis first.</span>
+          <span>Saves the run's summary and task details. Run an analysis first.</span>
         </div>
-        <div class="form-fields-row">
+        <div class="form-fields-row save-qa__fields">
           <div class="input-group">
             <label for="save-task-id">Task ID</label>
             <input type="text" id="save-task-id" placeholder="D-174735 or MS123434543" autocomplete="off" spellcheck="false" />
@@ -167,6 +167,10 @@
           <div class="input-group">
             <label for="save-qa-note">Note for the QA Shadow <small style="font-weight:400;color:#6b7280">(optional, only read at save time)</small></label>
             <input type="text" id="save-qa-note" placeholder="Special specification for this task…" autocomplete="off" />
+          </div>
+          <div class="input-group">
+            <label for="save-woms-task-link">WOMS/PA Task Link <small style="font-weight:400;color:#6b7280">(optional)</small></label>
+            <input type="url" id="save-woms-task-link" maxlength="2048" placeholder="Paste the WOMS/PA task URL" autocomplete="url" />
           </div>
         </div>
         <div class="form-footer save-qa__footer">
@@ -186,14 +190,14 @@
         </div>
       </dialog>
 
-      <dialog class="help-dialog save-qa-confirm-dialog" id="analysis-links-reminder" aria-labelledby="analysis-links-reminder-title" aria-describedby="analysis-links-reminder-message">
+      <dialog class="help-dialog save-qa-confirm-dialog" id="save-qa-links-reminder" aria-labelledby="save-qa-links-reminder-title" aria-describedby="save-qa-links-reminder-message">
         <div class="help-dialog__header">
-          <h2 id="analysis-links-reminder-title">Before you start</h2>
+          <h2 id="save-qa-links-reminder-title">Before you save</h2>
         </div>
-        <p class="save-qa-confirm-dialog__message" id="analysis-links-reminder-message">Remember to add the links from the Links section in WOMS/PA before starting the analysis.</p>
+        <p class="save-qa-confirm-dialog__message" id="save-qa-links-reminder-message">Remember to add the links from the Links section in WOMS/PA before saving this QA.</p>
         <form method="dialog" class="save-qa-confirm-dialog__actions">
           <button class="save-qa-confirm-dialog__button save-qa-confirm-dialog__button--cancel" type="submit" value="cancel">Cancel</button>
-          <button class="save-qa-confirm-dialog__button save-qa-confirm-dialog__button--save" type="submit" value="continue">Continue</button>
+          <button class="save-qa-confirm-dialog__button save-qa-confirm-dialog__button--save" type="submit" value="continue">Continue to save</button>
         </form>
       </dialog>
 
@@ -355,8 +359,8 @@
         document.getElementById("review-help-dialog").close();
       }
 
-      function confirmAnalysisStart() {
-        const dialog = document.getElementById("analysis-links-reminder");
+      function confirmQaLinksBeforeSave() {
+        const dialog = document.getElementById("save-qa-links-reminder");
         if (dialog.open) return Promise.resolve(false);
         dialog.returnValue = "cancel";
         return new Promise((resolve) => {
@@ -762,6 +766,8 @@
           return;
         }
 
+        if (!await confirmQaLinksBeforeSave()) return;
+
         const failureCount = countQaFailureFindings();
         if (failureCount > 0) {
           const dialog = document.getElementById("save-qa-confirm-dialog");
@@ -795,6 +801,7 @@
 
       async function submitQaRecord() {
         const noteInput = document.getElementById("save-qa-note");
+        const womsTaskLinkInput = document.getElementById("save-woms-task-link");
         const message = document.getElementById("save-qa-message");
         const button = document.getElementById("save-qa-button");
         const pageUrl = document.getElementById("url").value.trim();
@@ -811,7 +818,13 @@
           const resp = await fetch("/api/qa-records", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ taskId, pageUrl, note: noteInput.value, summary: qaRun }),
+            body: JSON.stringify({
+              taskId,
+              pageUrl,
+              note: noteInput.value,
+              womsTaskLink: womsTaskLinkInput.value,
+              summary: qaRun,
+            }),
           });
           const body = await resp.json().catch(() => ({}));
 
@@ -844,6 +857,7 @@
 
       function getValidatedTargetUrl() {
         const input = document.getElementById("url");
+        const help = document.getElementById("target-url-help");
         const error = document.getElementById("target-url-error");
         const value = input.value.trim();
         let message = "";
@@ -864,6 +878,7 @@
 
         error.textContent = message;
         error.hidden = !message;
+  help.hidden = Boolean(message);
         input.setAttribute("aria-invalid", String(Boolean(message)));
         if (message) {
           input.focus();
@@ -875,7 +890,6 @@
       async function runTextReading() {
         const url = getValidatedTargetUrl();
         if (!url) return;
-        if (!await confirmAnalysisStart()) return;
         const coInput = document.getElementById("co").value;
         const cpDiv = document.getElementById("cp-output");
         const coDiv = document.getElementById("co-output");
@@ -948,7 +962,6 @@
       async function runTextReadingMobile() {
         const url = getValidatedTargetUrl();
         if (!url) return;
-        if (!await confirmAnalysisStart()) return;
         const coInput = document.getElementById("co").value;
         const cpDiv = document.getElementById("cp-mobile-output");
         const coDiv = document.getElementById("co-mobile-output");
@@ -1027,7 +1040,6 @@
       async function runLinkReading() {
         const url = getValidatedTargetUrl();
         if (!url) return;
-        if (!await confirmAnalysisStart()) return;
         const anchorsDiv = document.getElementById("anchors-output");
         anchorsDiv.textContent = "⏳ Extracting links and H1…";
         document.getElementById("h1-summary").textContent = "⏳ Evaluating H1…";
@@ -1104,7 +1116,6 @@
       async function runImageReading() {
         const url = getValidatedTargetUrl();
         if (!url) return;
-        if (!await confirmAnalysisStart()) return;
         const output = document.getElementById("images-output");
 
         output.textContent = "⏳ Scanning images…";
@@ -1428,7 +1439,6 @@
       async function runAnchorReading() {
         const url = getValidatedTargetUrl();
         if (!url) return;
-        if (!await confirmAnalysisStart()) return;
         const anchorPanel = document.getElementById("anchor-panel");
         const anchorDiv = document.getElementById("anchor-output");
 
@@ -1744,7 +1754,6 @@
       async function runFullAnalysis() {
         const url = getValidatedTargetUrl();
         if (!url) return;
-        if (!await confirmAnalysisStart()) return;
         const coInput = document.getElementById("co").value;
 
         const showContent = document.getElementById("show-content").checked;

@@ -5,6 +5,7 @@ const reviewSection = document.getElementById('sh-review');
 const reviewTitle = document.getElementById('sh-review-title');
 const reviewBack = document.getElementById('sh-review-back');
 const reviewUrl = document.getElementById('sh-review-url');
+const reviewWomsTaskLink = document.getElementById('sh-review-woms-task-link');
 const reviewOwner = document.getElementById('sh-review-owner');
 const reviewClosed = document.getElementById('sh-review-closed');
 const reviewNote = document.getElementById('sh-review-note');
@@ -377,6 +378,12 @@ function setBusy(busy) {
 function showRecordHead(record) {
   reviewTitle.textContent = `${mode === 'edit' ? 'Reviewing' : 'Closed QA'} ${record.taskId}`;
   reviewUrl.replaceChildren(QaView.pageLink(record.pageUrl, { compact: false }));
+  reviewWomsTaskLink.hidden = !record.womsTaskLink;
+  reviewWomsTaskLink.replaceChildren(
+    ...(record.womsTaskLink
+      ? [document.createTextNode('WOMS/PA Task Link: '), QaView.pageLink(record.womsTaskLink, { compact: false })]
+      : [])
+  );
   reviewOwner.textContent = record.ownerFullName ? `Owner: ${record.ownerFullName}` : 'Owner: —';
   reviewNote.textContent = record.note
     ? String(record.note)
