@@ -1,0 +1,24 @@
+Archivo .env
+
+NODE_ENV=development
+PORT=4000
+APP_ORIGIN=http://localhost:4000
+
+DB_HOST=127.0.0.1
+DB_PORT=3307
+DB_NAME=api_to_do_qa
+DB_USER=qa_app
+DB_PASSWORD=<contrasena1>
+DB_SSL=false
+DB_CONNECTION_LIMIT=2
+
+TRUST_PROXY=0
+SESSION_DAYS=7
+
+
+
+Comando para realizar el tunel ssh y su contraseña 
+
+while ($true) { ssh -N -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -L 3307:127.0.0.1:3306 root@179.236.67.98; Write-Host "$(Get-Date -Format 'HH:mm:ss') - Tunnel down, reconnecting in 5 s..."; Start-Sleep -Seconds 5 }
+
+password: BugHunt3rs-Vps
