@@ -130,7 +130,9 @@
       <section class="form-card">
         <div class="input-group">
           <label for="url">Target URL</label>
-          <input type="text" id="url" placeholder="https://example.com" autocomplete="off" spellcheck="false" />
+          <input type="text" id="url" placeholder="https://www.ford.cms.dealer.com" aria-describedby="target-url-help target-url-error" autocomplete="off" spellcheck="false" />
+          <small class="target-url-help" id="target-url-help">Only sites ending in .cms.dealer.com can be analyzed.</small>
+          <small class="target-url-error" id="target-url-error" role="alert" hidden></small>
         </div>
         <div class="form-fields-row">
           <div class="input-group">
@@ -182,6 +184,17 @@
           <button class="save-qa-confirm-dialog__button save-qa-confirm-dialog__button--cancel" type="button" onclick="cancelQaSave()">Cancel</button>
           <button class="save-qa-confirm-dialog__button save-qa-confirm-dialog__button--save" type="button" onclick="confirmQaSave()">Save</button>
         </div>
+      </dialog>
+
+      <dialog class="help-dialog save-qa-confirm-dialog" id="analysis-links-reminder" aria-labelledby="analysis-links-reminder-title" aria-describedby="analysis-links-reminder-message">
+        <div class="help-dialog__header">
+          <h2 id="analysis-links-reminder-title">Before you start</h2>
+        </div>
+        <p class="save-qa-confirm-dialog__message" id="analysis-links-reminder-message">Remember to add the links from the Links section in WOMS/PA before starting the analysis.</p>
+        <form method="dialog" class="save-qa-confirm-dialog__actions">
+          <button class="save-qa-confirm-dialog__button save-qa-confirm-dialog__button--cancel" type="submit" value="cancel">Cancel</button>
+          <button class="save-qa-confirm-dialog__button save-qa-confirm-dialog__button--save" type="submit" value="continue">Continue</button>
+        </form>
       </dialog>
 
       <dialog class="help-dialog" id="review-help-dialog" aria-labelledby="review-help-title">
@@ -340,6 +353,18 @@
 
       function closeHelpDialog() {
         document.getElementById("review-help-dialog").close();
+      }
+
+      function confirmAnalysisStart() {
+        const dialog = document.getElementById("analysis-links-reminder");
+        if (dialog.open) return Promise.resolve(false);
+        dialog.returnValue = "cancel";
+        return new Promise((resolve) => {
+          dialog.addEventListener("close", () => {
+            resolve(dialog.returnValue === "continue");
+          }, { once: true });
+          dialog.showModal();
+        });
       }
 
       document.getElementById("review-help-dialog").addEventListener("click", (event) => {
@@ -817,8 +842,40 @@
 
       // --- TEXT READING ---
 
+      function getValidatedTargetUrl() {
+        const input = document.getElementById("url");
+        const error = document.getElementById("target-url-error");
+        const value = input.value.trim();
+        let message = "";
+
+        if (!value) {
+          message = "Please enter a Target URL.";
+        } else {
+          try {
+            const url = new URL(value);
+            const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
+            if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || !hostname.endsWith(".cms.dealer.com")) {
+              message = "Only HTTP(S) URLs ending in .cms.dealer.com can be analyzed (for example, https://www.ford.cms.dealer.com).";
+            }
+          } catch {
+            message = "Enter a complete HTTP(S) URL ending in .cms.dealer.com.";
+          }
+        }
+
+        error.textContent = message;
+        error.hidden = !message;
+        input.setAttribute("aria-invalid", String(Boolean(message)));
+        if (message) {
+          input.focus();
+          return null;
+        }
+        return value;
+      }
+
       async function runTextReading() {
-        const url = document.getElementById("url").value;
+        const url = getValidatedTargetUrl();
+        if (!url) return;
+        if (!await confirmAnalysisStart()) return;
         const coInput = document.getElementById("co").value;
         const cpDiv = document.getElementById("cp-output");
         const coDiv = document.getElementById("co-output");
@@ -826,11 +883,6 @@
         const compareDetails = document.getElementById("compare-details");
         const cpPanel = document.getElementById("cp-panel");
         const coPanel = document.getElementById("co-panel");
-
-        if (!url) {
-          alert("Please enter a URL");
-          return;
-        }
 
         // Control panel visibility based on the checkbox
         const showContent = document.getElementById("show-content").checked;
@@ -894,7 +946,9 @@
 
       // --- TEXT READING MOBILE ---
       async function runTextReadingMobile() {
-        const url = document.getElementById("url").value;
+        const url = getValidatedTargetUrl();
+        if (!url) return;
+        if (!await confirmAnalysisStart()) return;
         const coInput = document.getElementById("co").value;
         const cpDiv = document.getElementById("cp-mobile-output");
         const coDiv = document.getElementById("co-mobile-output");
@@ -907,11 +961,6 @@
         const cpPanel = document.getElementById("cp-mobile-panel");
         const coPanel = document.getElementById("co-mobile-panel");
         const comparePanel = document.getElementById("compare-mobile-panel");
-
-        if (!url) {
-          alert("Please enter a URL");
-          return;
-        }
 
         // Always show mobile panels when running
         const showContent = document.getElementById("show-content").checked;
@@ -976,12 +1025,10 @@
 
       // --- LINK READING: Read links + H1 in a single browser ---
       async function runLinkReading() {
-        const url = document.getElementById("url").value;
+        const url = getValidatedTargetUrl();
+        if (!url) return;
+        if (!await confirmAnalysisStart()) return;
         const anchorsDiv = document.getElementById("anchors-output");
-        if (!url) {
-          alert("Please enter a URL");
-          return;
-        }
         anchorsDiv.textContent = "⏳ Extracting links and H1…";
         document.getElementById("h1-summary").textContent = "⏳ Evaluating H1…";
         document.getElementById("h1-details").textContent = "";
@@ -1055,12 +1102,10 @@
       }
 
       async function runImageReading() {
-        const url = document.getElementById("url").value;
+        const url = getValidatedTargetUrl();
+        if (!url) return;
+        if (!await confirmAnalysisStart()) return;
         const output = document.getElementById("images-output");
-        if (!url) {
-          alert("Please enter a URL");
-          return;
-        }
 
         output.textContent = "⏳ Scanning images…";
         const ac = createAbortController();
@@ -1381,13 +1426,11 @@
 
       // --- ANCHOR READING: Validate internal anchor links (#section) ---
       async function runAnchorReading() {
-        const url = document.getElementById("url").value;
+        const url = getValidatedTargetUrl();
+        if (!url) return;
+        if (!await confirmAnalysisStart()) return;
         const anchorPanel = document.getElementById("anchor-panel");
         const anchorDiv = document.getElementById("anchor-output");
-        if (!url) {
-          alert("Please enter a URL");
-          return;
-        }
 
         anchorPanel.style.display = "";
         document.getElementById("anchor-section-header").style.display = "";
@@ -1699,9 +1742,10 @@
 
       // --- RUN ALL: Complete analysis in two browsers in parallel ---
       async function runFullAnalysis() {
-        const url = document.getElementById("url").value;
+        const url = getValidatedTargetUrl();
+        if (!url) return;
+        if (!await confirmAnalysisStart()) return;
         const coInput = document.getElementById("co").value;
-        if (!url) { alert("Please enter a URL"); return; }
 
         const showContent = document.getElementById("show-content").checked;
         document.getElementById("cp-panel").style.display = showContent ? "" : "none";

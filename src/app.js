@@ -24,6 +24,7 @@ import { requireRole } from './middleware/requireRole.js'
 import { requireAdminPage, requirePageRole } from './middleware/requireAdminPage.js'
 import { requirePasswordChanged } from './middleware/requirePasswordChanged.js'
 import { originCheck } from './middleware/originCheck.js'
+import { requireDealerCmsHost } from './middleware/requireDealerCmsHost.js'
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js'
 import { PUBLIC_DIR } from './paths.js'
 
@@ -78,12 +79,12 @@ export function createApp({ config, pool }) {
   app.use('/api/qa-records', qaRecordRoutes({ pool }));
 
   // §6 step 10: existing QA routers, contract unchanged (S12).
-  app.use('/api/text-reading', textReadingRoutes);
-  app.use('/api/text-reading-mobile', textReadingMobileRoutes);
-  app.use('/api/link-reading', linkReadingRoutes);
-  app.use('/api/anchor-reading', anchorReadingRoutes);
-  app.use('/api/image-reading', imageReadingRoutes);
-  app.use('/api/full-analysis', fullAnalysisRoutes);
+  app.use('/api/text-reading', requireDealerCmsHost, textReadingRoutes);
+  app.use('/api/text-reading-mobile', requireDealerCmsHost, textReadingMobileRoutes);
+  app.use('/api/link-reading', requireDealerCmsHost, linkReadingRoutes);
+  app.use('/api/anchor-reading', requireDealerCmsHost, anchorReadingRoutes);
+  app.use('/api/image-reading', requireDealerCmsHost, imageReadingRoutes);
+  app.use('/api/full-analysis', requireDealerCmsHost, fullAnalysisRoutes);
 
   // Endpoint to cancel/stop all active processes
   app.post('/api/cancel', async (req, res) => {

@@ -1023,6 +1023,18 @@ body.action-nav-expanded .action-nav__label {
   color: #374151;
 }
 
+.target-url-help,
+.target-url-error {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.78rem;
+}
+
+.target-url-help { color: #52636c; }
+.target-url-error { color: #a62e32; }
+.target-url-error[hidden] { display: none; }
+input[aria-invalid="true"]#url { border-color: #a62e32; }
+
 input[type="text"],
 textarea {
   width: 100%;
